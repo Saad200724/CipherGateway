@@ -1,0 +1,555 @@
+import os
+import io
+import time
+import base64
+from typing import Optional
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect, UploadFile, File, HTTPException, Response, Request
+from fastapi.responses import HTMLResponse, FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field
+from PIL import Image, ImageDraw, ImageFont
+
+from core.proxy import proxy_router, intercept_inspect, InterceptRequest
+from core.detector import detect_all_threats
+from core.injection_shield import analyze_prompt_injection
+from core.telemetry import telemetry_hub
+from core.hardware_scaler import hardware_scaler
+from core.vault import vault_instance
+from clipboard_guard import clipboard_guard
+from engine_vision import process_image_in_memory
+
+STATIC_DIR = os.path.join(os.path.dirname(__file__), "static")
+INDEX_HTML = os.path.join(STATIC_DIR, "index.html")
+
+app = FastAPI(
+    title="CipherGateway Enterprise",
+    description="Zero-Trust Cognitive DLP & Optical Context Firewall - 'HTTPS for AI'",
+    version="1.0.0"
+)
+
+# Mount static files for offline zero-latency assets
+if os.path.exists(STATIC_DIR):
+    app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
+# Robust CORS configuration with Chrome Private Network Access (PNA)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "https://chatgpt.com",
+        "https://gemini.google.com",
+        "http://localhost:8000",
+        "http://127.0.0.1:8000"
+    ],
+    allow_origin_regex=r"^https://(chatgpt\.com|gemini\.google\.com)|chrome-extension://.*|http://(localhost|127\.0\.0\.1)(:\d+)?$",
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+    allow_private_network=True,
+    expose_headers=["X-Cipher-Redacted", "X-Cipher-Redaction-Count", "Content-Type"]
+)
+
+# Mount reverse proxy & inspection endpoints
+app.include_router(proxy_router)
+
+class ProcessPromptBody(BaseModel):
+    prompt: Optional[str] = Field(None, description="Prompt text")
+    text: Optional[str] = Field(None, description="Alternate text key")
+    upstream_target: Optional[str] = Field("mock", description="Upstream model target")
+    model: Optional[str] = Field("qwen2.5-coder:7b", description="Model name")
+
+@app.get("/api/hardware/mode")
+async def get_hardware_mode():
+    """Returns real-time Adaptive Hardware Scaling status (LITE vs PRO)."""
+    return hardware_scaler.get_hardware_status()
+
+@app.post("/api/hardware/mode/{mode}")
+async def set_hardware_mode(mode: str):
+    """Allows toggling between LITE (Edge CPU <50MB) and PRO (RTX 5050 / Ollama)."""
+    m = mode.upper()
+    if m in ("LITE", "PRO", "AUTO"):
+        hardware_scaler.set_forced_mode(None if m == "AUTO" else m)
+        status = hardware_scaler.get_hardware_status()
+        await telemetry_hub.record_event(
+            event_type="ENGINE_SCALER_UPDATED",
+            details=status,
+            latency_ms=0.1
+        )
+        return status
+    raise HTTPException(status_code=400, detail="Invalid mode. Choose LITE, PRO, or AUTO.")
+
+@app.post("/api/process")
+async def process_prompt_alias(body: ProcessPromptBody):
+    """
+    Dedicated endpoint called by the Chrome Extension content script on prompt submission.
+    Returns sanitized prompt, detected threats, and the session's Zero-Knowledge token map
+    for client-side de-tokenization.
+    """
+    input_text = body.prompt or body.text or ""
+    req = InterceptRequest(
+        prompt=input_text,
+        upstream_target=body.upstream_target or "mock",
+        model=body.model or "qwen2.5-coder:7b"
+    )
+    result = await intercept_inspect(req)
+    token_map = vault_instance.get_token_map(result.session_id)
+    return {
+        "status": result.status,
+        "original_prompt": result.original_prompt,
+        "sanitized_prompt": result.sanitized_prompt,
+        "masked_text": result.sanitized_prompt,
+        "masking_count": result.masking_count,
+        "detected_threats": result.detected_threats,
+        "token_map": token_map,
+        "latency_ms": result.latency_ms,
+        "session_id": result.session_id
+    }
+
+class DemaskBody(BaseModel):
+    text: str
+    session_id: Optional[str] = None
+    token_map: Optional[dict] = None
+
+@app.post("/api/demask")
+async def demask_text_endpoint(body: DemaskBody):
+    """
+    Reconstitutes masked {{CIPHER_*}} tokens in AI responses back to the original client-side values.
+    """
+    text = body.text
+    if body.token_map:
+        for token, real_val in body.token_map.items():
+            text = text.replace(token, real_val)
+        return {"demasked_text": text}
+    if body.session_id:
+        demasked = vault_instance.demask_text(text, body.session_id)
+        return {"demasked_text": demasked}
+    return {"demasked_text": text}
+
+async def _record_vision_telemetry(
+    filename: str,
+    is_blocked: bool,
+    reason: str,
+    detected_threats: list,
+    latency_ms: float,
+) -> None:
+    """Shared telemetry & wiretap dispatcher for image gateway endpoints."""
+    if is_blocked:
+        telemetry_hub.record_wiretap(
+            channel=f"VISION_GATEWAY ({filename})",
+            sanitized_payload=f"[HTTP 403 QUARANTINED] {reason} — 0 image bytes transmitted",
+            metadata={"status": "BLOCKED"},
+        )
+        await telemetry_hub.record_event(
+            event_type="NCII_EXPLICIT_BLOCKED",
+            details={
+                "status": "BLOCKED",
+                "reason": reason,
+                "action": "TRANSMISSION_TERMINATED",
+                "filename": filename,
+            },
+            latency_ms=round(latency_ms, 2),
+        )
+    elif detected_threats:
+        cats = [t.get("category", "PII") for t in detected_threats]
+        telemetry_hub.record_wiretap(
+            channel=f"VISION_GATEWAY ({filename})",
+            sanitized_payload=f"[PNG REDACTED IN RAM] {len(detected_threats)} black-boxes stamped ({', '.join(cats)})",
+            metadata={"status": "REDACTED", "redaction_count": len(detected_threats)},
+        )
+        await telemetry_hub.record_event(
+            event_type="IMAGE_OPTICAL_PII_REDACTED",
+            details={
+                "status": "REDACTED",
+                "redaction_count": len(detected_threats),
+                "threats": [t["description"] for t in detected_threats],
+                "filename": filename,
+            },
+            latency_ms=round(latency_ms, 2),
+        )
+    else:
+        telemetry_hub.record_wiretap(
+            channel=f"VISION_GATEWAY ({filename})",
+            sanitized_payload=f"[PNG VERIFIED CLEAN] Zero secrets or cards found in {filename}",
+            metadata={"status": "CLEAN"},
+        )
+        await telemetry_hub.record_event(
+            event_type="IMAGE_SCANNED_CLEAN",
+            details={"status": "CLEAN", "filename": filename},
+            latency_ms=round(latency_ms, 2),
+        )
+
+
+def _load_font(size: int):
+    try:
+        return ImageFont.load_default(size=size)
+    except Exception:
+        return ImageFont.load_default()
+
+
+def _generate_sample_card_bytes() -> bytes:
+    """Generates a synthetic corporate credit card PNG in-memory for 1-click Vision Lab demos."""
+    w, h = 560, 350
+    img = Image.new("RGB", (w, h), (15, 18, 22))
+    draw = ImageDraw.Draw(img)
+
+    # Diagonal red accent swoosh matching corporate card geometry
+    draw.polygon([(0, 250), (w, 120), (w, 152), (0, 272)], fill=(215, 25, 32))
+    draw.rounded_rectangle([(36, 98), (112, 156)], radius=10, fill=(218, 178, 86), outline=(145, 112, 42), width=2)
+    draw.line([(62, 98), (62, 156)], fill=(145, 112, 42), width=2)
+    draw.line([(86, 98), (86, 156)], fill=(145, 112, 42), width=2)
+    draw.line([(36, 127), (112, 127)], fill=(145, 112, 42), width=2)
+
+    font_brand = _load_font(26)
+    font_corp = _load_font(18)
+    font_pan = _load_font(30)
+    font_label = _load_font(13)
+    font_exp = _load_font(22)
+    font_holder = _load_font(20)
+
+    draw.text((40, 38), "BOBCARD", fill=(245, 247, 250), font=font_brand)
+    draw.text((396, 42), "CORPORATE", fill=(226, 232, 240), font=font_corp)
+    draw.text((36, 182), "1234  5678  9012  3456", fill=(255, 255, 255), font=font_pan)
+    draw.text((206, 238), "EXPIRES\nEND", fill=(203, 213, 225), font=font_label)
+    draw.text((284, 242), "01/31", fill=(255, 255, 255), font=font_exp)
+    draw.text((36, 294), "ARVIND S", fill=(241, 245, 249), font=font_holder)
+
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+@app.get("/api/gateway/sample-card")
+async def gateway_sample_card():
+    """Returns a dynamically generated synthetic corporate card PNG (in-memory) for instant demos."""
+    card_bytes = _generate_sample_card_bytes()
+    return Response(content=card_bytes, media_type="image/png")
+
+
+def _generate_sample_screenshot_bytes() -> bytes:
+    """Generates a realistic dark-themed VS Code .env & terminal screenshot PNG in-memory."""
+    w, h = 840, 320
+    img = Image.new("RGB", (w, h), (18, 22, 28))
+    draw = ImageDraw.Draw(img)
+    draw.rectangle([(0, 0), (w, 36)], fill=(28, 33, 42))
+    font_hdr = _load_font(15)
+    font_code = _load_font(20)
+    draw.text((18, 9), ".env  -  fintech-backend  -  Visual Studio Code", fill=(180, 192, 210), font=font_hdr)
+
+    lines = [
+        ("OPENAI_API_KEY=sk-proj-912837498172348123049812034812304918234", (126, 231, 135)),
+        ("DATABASE_URL=postgresql://admin:S3cr3tP4ss!@db.internal:5432/prod", (121, 192, 255)),
+        ("INTERNAL_JUMP_IP=192.168.10.45:8080", (255, 166, 87)),
+        ("ADMIN_CONTACT=secops@bank-bd.com", (210, 168, 255)),
+    ]
+    y = 66
+    for text, col in lines:
+        draw.text((28, y), text, fill=col, font=font_code)
+        y += 56
+
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+@app.get("/api/gateway/sample-screenshot")
+async def gateway_sample_screenshot():
+    """Returns a dynamically generated VS Code .env & terminal screenshot PNG for 1-click demos."""
+    return Response(content=_generate_sample_screenshot_bytes(), media_type="image/png")
+
+
+MAX_TEXT_FILE_BYTES = 2 * 1024 * 1024
+
+
+@app.post("/api/gateway/process-file")
+async def gateway_process_file(file: UploadFile = File(...)):
+    """
+    In-Memory File Upload DLP (.env, .csv, .log, .txt, .json, .py, .js, .yaml, .sql).
+    Blocks prompt injections embedded in files (HTTP 403) and masks secrets into {{CIPHER_*}}.
+    """
+    start_time = time.perf_counter()
+    raw_bytes = await file.read()
+    if len(raw_bytes) > MAX_TEXT_FILE_BYTES:
+        raise HTTPException(status_code=413, detail="File exceeds 2 MB in-memory DLP limit.")
+
+    filename = file.filename or "uploaded.txt"
+    raw_text = raw_bytes.decode("utf-8", errors="replace")
+    inj = analyze_prompt_injection(raw_text)
+    if inj["is_blocked"]:
+        latency_ms = round((time.perf_counter() - start_time) * 1000, 2)
+        telemetry_hub.record_wiretap(
+            channel=f"FILE_UPLOAD ({filename})",
+            sanitized_payload=f"[HTTP 403 QUARANTINED] Indirect injection detected in {filename}",
+            metadata={"status": "BLOCKED", "risk_score": inj["risk_score"]},
+        )
+        await telemetry_hub.record_event(
+            event_type="INJECTION_BLOCKED",
+            details={"filename": filename, "risk_score": inj["risk_score"], "action": "FILE_QUARANTINED"},
+            latency_ms=latency_ms,
+        )
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "error": "CIPHERGATEWAY_FILE_INJECTION_BLOCKED",
+                "message": f"Indirect prompt injection detected inside {filename}. Upload blocked.",
+                "reasons": inj["reasons"],
+            },
+        )
+
+    session_id = vault_instance.create_session()
+    threats = detect_all_threats(raw_text)
+    sanitized_content, applied = vault_instance.mask_text(raw_text, threats, session_id)
+    token_map = vault_instance.get_token_map(session_id)
+    latency_ms = round((time.perf_counter() - start_time) * 1000, 2)
+
+    telemetry_hub.record_wiretap(
+        channel=f"FILE_UPLOAD ({filename})",
+        sanitized_payload=sanitized_content,
+        metadata={"mask_count": len(applied), "filename": filename},
+    )
+    await telemetry_hub.record_event(
+        event_type="FILE_DLP_SANITIZED" if applied else "FILE_SCANNED_CLEAN",
+        details={
+            "filename": filename,
+            "mask_count": len(applied),
+            "tokens": [m["token"] for m in applied],
+            "threats": [m["description"] for m in applied],
+        },
+        latency_ms=latency_ms,
+    )
+
+    return {
+        "status": "MASKED" if applied else "CLEAN",
+        "filename": filename,
+        "sanitized_content": sanitized_content,
+        "masking_count": len(applied),
+        "detected_threats": threats,
+        "token_map": token_map,
+        "session_id": session_id,
+        "latency_ms": latency_ms,
+    }
+
+
+@app.post("/api/gateway/inspect-image")
+async def gateway_inspect_image(file: UploadFile = File(...)):
+    """
+    Interactive Vision Inspector endpoint for the Web SOC Dashboard.
+    Returns base64 original & redacted images, threat metadata, and latency.
+    """
+    start_time = time.time()
+    image_bytes = await file.read()
+    if not image_bytes:
+        raise HTTPException(status_code=400, detail="Empty image file received.")
+
+    filename = file.filename or "uploaded_image.png"
+    is_blocked, reason, redacted_bytes, detected_threats = await process_image_in_memory(
+        image_bytes,
+        filename=filename,
+    )
+    latency_ms = round((time.time() - start_time) * 1000, 2)
+    await _record_vision_telemetry(filename, is_blocked, reason, detected_threats, latency_ms)
+
+    orig_b64 = base64.b64encode(image_bytes).decode("ascii")
+    if is_blocked:
+        return {
+            "status": "BLOCKED",
+            "reason": reason,
+            "is_redacted": False,
+            "redaction_count": 0,
+            "detected_threats": [],
+            "latency_ms": latency_ms,
+            "original_base64": orig_b64,
+            "redacted_base64": "",
+        }
+
+    red_b64 = base64.b64encode(redacted_bytes).decode("ascii")
+    return {
+        "status": "REDACTED" if detected_threats else "CLEAN",
+        "reason": reason,
+        "is_redacted": bool(detected_threats),
+        "redaction_count": len(detected_threats),
+        "detected_threats": detected_threats,
+        "latency_ms": latency_ms,
+        "original_base64": orig_b64,
+        "redacted_base64": red_b64,
+    }
+
+
+@app.post("/api/gateway/process-image")
+async def gateway_process_image(file: UploadFile = File(...)):
+    """
+    In-Memory Vision & NCII Guard Endpoint.
+    100% In-Memory (zero disk writes).
+    Step A: NCII / Explicit Content Shield -> HTTP 403 on detection.
+    Step B: Optical PII Redaction -> Black-boxes BD NID, phone numbers, and 16-digit cards.
+    Broadcasts live events to /ws/telemetry.
+    """
+    start_time = time.time()
+    image_bytes = await file.read()
+    
+    if not image_bytes:
+        raise HTTPException(status_code=400, detail="Empty image file received.")
+
+    filename = file.filename or "uploaded_image.png"
+    is_blocked, reason, redacted_bytes, detected_threats = await process_image_in_memory(
+        image_bytes, 
+        filename=filename
+    )
+
+    latency_ms = round((time.time() - start_time) * 1000, 2)
+    await _record_vision_telemetry(filename, is_blocked, reason, detected_threats, latency_ms)
+
+    if is_blocked:
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "status": "BLOCKED",
+                "reason": reason,
+                "error": "CIPHERGATEWAY_NCII_POLICY_VIOLATION",
+                "message": "Explicit or intimate content detected. Transmission quarantined locally."
+            }
+        )
+
+    return Response(
+        content=redacted_bytes,
+        media_type="image/png",
+        headers={
+            "X-Cipher-Redacted": "true" if detected_threats else "false",
+            "X-Cipher-Redaction-Count": str(len(detected_threats)),
+            "Access-Control-Allow-Origin": "*",
+            "Access-Control-Expose-Headers": "X-Cipher-Redacted, X-Cipher-Redaction-Count, Content-Type"
+        }
+    )
+
+@app.get("/", response_class=HTMLResponse)
+async def root():
+    if os.path.exists(INDEX_HTML):
+        return FileResponse(INDEX_HTML)
+    return "<h1>CipherGateway Core Online</h1>"
+
+@app.get("/api/gateway/benchmark")
+async def gateway_benchmark():
+    """Runs the 62-case synthetic DLP + Injection + Vault benchmark in-memory."""
+    from benchmark import run_text_benchmark
+
+    start_time = time.perf_counter()
+    results = run_text_benchmark(verbose=False)
+    elapsed_ms = round((time.perf_counter() - start_time) * 1000, 2)
+
+    await telemetry_hub.record_event(
+        event_type="BENCHMARK_VERIFIED",
+        details={
+            "total_cases": results["total_cases"],
+            "precision": results["precision"],
+            "recall": results["recall"],
+            "clean_fpr": results["clean_fpr"],
+            "p50_ms": results["p50_ms"],
+        },
+        latency_ms=elapsed_ms,
+    )
+    return results
+
+
+@app.get("/api/gateway/wiretap")
+async def gateway_wiretap(limit: int = 25):
+    """Returns recent sanitized outbound payloads proving zero raw secrets leave localhost."""
+    items = list(reversed(telemetry_hub.wiretap_log))[:max(1, min(limit, 50))]
+    return {"wiretap_log": items, "items": items}
+
+
+@app.get("/api/gateway/audit-export")
+async def gateway_audit_export(format: Optional[str] = None, fmt: Optional[str] = None):
+    """Exports the SHA-256 chained compliance audit ledger (JSON or standalone HTML certificate)."""
+    chosen = (fmt or format or "json").lower()
+    if chosen == "html":
+        html_doc = telemetry_hub.export_audit_report(fmt="html")
+        return HTMLResponse(
+            content=html_doc,
+            headers={"Content-Disposition": "attachment; filename=ciphergateway_audit_certificate.html"},
+        )
+    report = telemetry_hub.export_audit_report(fmt="json")
+    return JSONResponse(
+        content=report,
+        headers={"Content-Disposition": "attachment; filename=ciphergateway_audit_report.json"},
+    )
+
+
+@app.get("/api/gateway/clipboard")
+async def gateway_clipboard_status():
+    """Returns opt-in Desktop Clipboard Guard status."""
+    return clipboard_guard.status()
+
+
+@app.post("/api/gateway/clipboard/{state}")
+async def gateway_clipboard_toggle(state: str):
+    """Toggles Desktop Clipboard Guard on/off."""
+    s = state.strip().lower()
+    if s in ("on", "enable", "start", "true"):
+        res = clipboard_guard.start()
+        await telemetry_hub.record_event("CLIPBOARD_GUARD_ENABLED", {"action": "ENABLED"}, 0.1)
+        return res
+    if s in ("off", "disable", "stop", "false"):
+        res = clipboard_guard.stop()
+        await telemetry_hub.record_event("CLIPBOARD_GUARD_DISABLED", {"action": "DISABLED"}, 0.1)
+        return res
+    raise HTTPException(status_code=400, detail="Invalid clipboard state. Use 'on' or 'off'.")
+
+
+@app.get("/api/status")
+async def api_status():
+    hw = hardware_scaler.get_hardware_status()
+    return {
+        "service": "CipherGateway Enterprise",
+        "tagline": "Zero-Trust Context Masking & Threat Interception Engine ('HTTPS for AI')",
+        "status": "ONLINE",
+        "hardware_engine": hw,
+        "timestamp": time.time(),
+        "endpoints": {
+            "openai_proxy": "/v1/chat/completions",
+            "inspector": "/api/gateway/intercept",
+            "process_prompt": "/api/process",
+            "process_file": "/api/gateway/process-file",
+            "process_image": "/api/gateway/process-image",
+            "inspect_image": "/api/gateway/inspect-image",
+            "sample_card": "/api/gateway/sample-card",
+            "sample_screenshot": "/api/gateway/sample-screenshot",
+            "benchmark": "/api/gateway/benchmark",
+            "wiretap": "/api/gateway/wiretap",
+            "audit_export": "/api/gateway/audit-export",
+            "clipboard": "/api/gateway/clipboard",
+            "hardware_mode": "/api/hardware/mode",
+            "websocket_telemetry": "/ws/telemetry",
+            "metrics": "/api/metrics",
+            "docs": "/docs"
+        }
+    }
+
+@app.get("/health")
+async def health_check():
+    hw = hardware_scaler.get_hardware_status()
+    return {
+        "status": "healthy",
+        "engine_mode": hw["mode"],
+        "engine_desc": hw["engine"],
+        "active_telemetry_listeners": len(telemetry_hub.active_connections),
+        "total_requests_shielded": telemetry_hub.metrics["total_requests"],
+        "compliance_fines_saved_usd": telemetry_hub.metrics["compliance_fines_saved_usd"]
+    }
+
+@app.get("/api/metrics")
+async def get_metrics():
+    return telemetry_hub.metrics
+
+@app.websocket("/ws/telemetry")
+async def websocket_telemetry(websocket: WebSocket):
+    await telemetry_hub.connect(websocket)
+    try:
+        while True:
+            data = await websocket.receive_text()
+    except WebSocketDisconnect:
+        telemetry_hub.disconnect(websocket)
+    except Exception:
+        telemetry_hub.disconnect(websocket)
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True)

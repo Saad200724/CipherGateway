@@ -1,0 +1,14 @@
+{
+  "name": "ciphervault-for-rovo",
+  "version": "0.1.0",
+  "description": "Tokenized, agent-safe views of Jira, JSM, and Confluence data for Rovo and external MCP clients, built on Atlassian Forge.",
+  "type": "module",
+  "scripts": {
+    "test": "node test_engine.mjs"
+  },
+  "dependencies": {
+    "@forge/api": "^6.0.0",
+    "@forge/kvs": "^1.0.0",
+    "@forge/resolver": "^1.6.0"
+  }
+}

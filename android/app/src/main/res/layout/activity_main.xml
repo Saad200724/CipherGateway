@@ -1,0 +1,709 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/cipher_bg"
+    android:orientation="vertical">
+
+    <!-- Header -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@color/cipher_surface"
+        android:orientation="vertical"
+        android:padding="14dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="monospace"
+                    android:text="CIPHERGATEWAY // MOBILE"
+                    android:textColor="@color/cipher_emerald_bright"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Zero-Trust AI Firewall (Android 6.0+)"
+                    android:textColor="@color/cipher_muted"
+                    android:textSize="11sp" />
+            </LinearLayout>
+
+            <Button
+                android:id="@+id/btnPanicWipe"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:backgroundTint="#7F1D1D"
+                android:fontFamily="monospace"
+                android:paddingHorizontal="10dp"
+                android:text="WIPE RAM"
+                android:textColor="@color/cipher_text"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <!-- Live KPI Row -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/kpiShielded"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:fontFamily="monospace"
+                android:text="MASKED: 0"
+                android:textColor="@color/cipher_emerald_bright"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/kpiBlocked"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:fontFamily="monospace"
+                android:text="BLOCKED: 0"
+                android:textColor="@color/cipher_danger"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/kpiVaultTokens"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:fontFamily="monospace"
+                android:text="RAM TOKENS: 0"
+                android:textColor="@color/cipher_text"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- 4-Tab Selector -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@color/cipher_surface_alt"
+        android:orientation="horizontal"
+        android:padding="4dp">
+
+        <Button
+            android:id="@+id/tabBtnGuard"
+            android:layout_width="0dp"
+            android:layout_height="38dp"
+            android:layout_weight="1"
+            android:backgroundTint="@color/cipher_emerald"
+            android:text="Guard"
+            android:textColor="@color/cipher_bg"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+
+        <Button
+            android:id="@+id/tabBtnVision"
+            android:layout_width="0dp"
+            android:layout_height="38dp"
+            android:layout_weight="1"
+            android:backgroundTint="@color/cipher_surface"
+            android:text="Vision/File"
+            android:textColor="@color/cipher_text"
+            android:textSize="11sp" />
+
+        <Button
+            android:id="@+id/tabBtnWiretap"
+            android:layout_width="0dp"
+            android:layout_height="38dp"
+            android:layout_weight="1"
+            android:backgroundTint="@color/cipher_surface"
+            android:text="Wiretap"
+            android:textColor="@color/cipher_text"
+            android:textSize="11sp" />
+
+        <Button
+            android:id="@+id/tabBtnBenchmark"
+            android:layout_width="0dp"
+            android:layout_height="38dp"
+            android:layout_weight="1"
+            android:backgroundTint="@color/cipher_surface"
+            android:text="Bench"
+            android:textColor="@color/cipher_text"
+            android:textSize="11sp" />
+    </LinearLayout>
+
+    <!-- Tab Body Container -->
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fillViewport="true">
+
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:padding="12dp">
+
+            <!-- TAB 1: GUARD HUB -->
+            <LinearLayout
+                android:id="@+id/panelGuard"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <!-- System Permissions Card -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@color/cipher_surface"
+                    android:orientation="vertical"
+                    android:padding="12dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="monospace"
+                        android:text="AI APP SENTINEL &amp; CONTROLS"
+                        android:textColor="@color/cipher_emerald_bright"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvAccessibilityStatus"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:text="Accessibility Sentinel: Checking..."
+                        android:textColor="@color/cipher_text"
+                        android:textSize="12sp" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:orientation="horizontal">
+
+                        <Button
+                            android:id="@+id/btnEnableAccessibility"
+                            android:layout_width="0dp"
+                            android:layout_height="40dp"
+                            android:layout_marginEnd="6dp"
+                            android:layout_weight="1"
+                            android:backgroundTint="@color/cipher_emerald"
+                            android:text="Enable AI Sentinel"
+                            android:textColor="@color/cipher_bg"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+
+                        <Button
+                            android:id="@+id/btnShowHud"
+                            android:layout_width="0dp"
+                            android:layout_height="40dp"
+                            android:layout_weight="1"
+                            android:backgroundTint="@color/cipher_surface_alt"
+                            android:text="Launch Float HUD"
+                            android:textColor="@color/cipher_text"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+
+                    <androidx.appcompat.widget.SwitchCompat
+                        android:id="@+id/swMasterShield"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="Master Firewall Shield Active"
+                        android:textColor="@color/cipher_text" />
+
+                    <androidx.appcompat.widget.SwitchCompat
+                        android:id="@+id/swGuardAllApps"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Guard ALL Apps (Not only AI Apps)"
+                        android:textColor="@color/cipher_muted" />
+
+                    <androidx.appcompat.widget.SwitchCompat
+                        android:id="@+id/swClipboardGuard"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Opt-In Mobile Clipboard Guard"
+                        android:textColor="@color/cipher_muted" />
+
+                    <androidx.appcompat.widget.SwitchCompat
+                        android:id="@+id/swLocalProxy"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Embedded Local /v1 Proxy (:8080)"
+                        android:textColor="@color/cipher_muted" />
+
+                    <androidx.appcompat.widget.SwitchCompat
+                        android:id="@+id/swProxyLan"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Expose Proxy on LAN (Science Fest QR/Laptop Demo)"
+                        android:textColor="@color/cipher_muted" />
+
+                    <TextView
+                        android:id="@+id/tvProxyEndpoint"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:fontFamily="monospace"
+                        android:text="Proxy: http://127.0.0.1:8080/v1"
+                        android:textColor="@color/cipher_emerald_bright"
+                        android:textSize="11sp" />
+                </LinearLayout>
+
+                <!-- Detected AI Apps -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:background="@color/cipher_surface"
+                    android:orientation="vertical"
+                    android:padding="12dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="monospace"
+                        android:text="TARGET AI APPS &amp; BROWSERS"
+                        android:textColor="@color/cipher_emerald_bright"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvInstalledAiApps"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:fontFamily="monospace"
+                        android:text="Scanning installed AI apps..."
+                        android:textColor="@color/cipher_text"
+                        android:textSize="11sp" />
+                </LinearLayout>
+
+                <!-- Interactive Sandbox + 1-Tap Red-Team Demo -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:background="@color/cipher_surface"
+                    android:orientation="vertical"
+                    android:padding="12dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="monospace"
+                        android:text="LIVE ON-DEVICE INSPECTOR &amp; RED-TEAM"
+                        android:textColor="@color/cipher_emerald_bright"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <HorizontalScrollView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp">
+
+                        <LinearLayout
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal">
+
+                            <Button
+                                android:id="@+id/btnPresetKyc"
+                                android:layout_width="wrap_content"
+                                android:layout_height="34dp"
+                                android:layout_marginEnd="4dp"
+                                android:backgroundTint="@color/cipher_surface_alt"
+                                android:text="Fintech KYC"
+                                android:textColor="@color/cipher_text"
+                                android:textSize="10sp" />
+
+                            <Button
+                                android:id="@+id/btnPresetCard"
+                                android:layout_width="wrap_content"
+                                android:layout_height="34dp"
+                                android:layout_marginEnd="4dp"
+                                android:backgroundTint="@color/cipher_surface_alt"
+                                android:text="Card + CVV"
+                                android:textColor="@color/cipher_text"
+                                android:textSize="10sp" />
+
+                            <Button
+                                android:id="@+id/btnPresetApi"
+                                android:layout_width="wrap_content"
+                                android:layout_height="34dp"
+                                android:layout_marginEnd="4dp"
+                                android:backgroundTint="@color/cipher_surface_alt"
+                                android:text="API Keys"
+                                android:textColor="@color/cipher_text"
+                                android:textSize="10sp" />
+
+                            <Button
+                                android:id="@+id/btnPresetJailbreak"
+                                android:layout_width="wrap_content"
+                                android:layout_height="34dp"
+                                android:backgroundTint="#7F1D1D"
+                                android:text="Base64 Attack"
+                                android:textColor="@color/cipher_text"
+                                android:textSize="10sp" />
+                        </LinearLayout>
+                    </HorizontalScrollView>
+
+                    <EditText
+                        android:id="@+id/etSandboxPrompt"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:background="@color/cipher_bg"
+                        android:gravity="top|start"
+                        android:hint="Type Visa Card, BD NID, IBAN, API Key, or Jailbreak..."
+                        android:inputType="textMultiLine"
+                        android:minLines="3"
+                        android:padding="10dp"
+                        android:textColor="@color/cipher_text"
+                        android:textColorHint="@color/cipher_muted"
+                        android:textSize="12sp" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:orientation="horizontal">
+
+                        <Button
+                            android:id="@+id/btnRunInspector"
+                            android:layout_width="0dp"
+                            android:layout_height="40dp"
+                            android:layout_marginEnd="6dp"
+                            android:layout_weight="1"
+                            android:backgroundTint="@color/cipher_emerald"
+                            android:text="Shield &amp; Simulate"
+                            android:textColor="@color/cipher_bg"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+
+                        <Button
+                            android:id="@+id/btnRunRedTeam"
+                            android:layout_width="0dp"
+                            android:layout_height="40dp"
+                            android:layout_weight="1"
+                            android:backgroundTint="@color/cipher_warn"
+                            android:text="1-Tap Red-Team (5x)"
+                            android:textColor="@color/cipher_bg"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tvSandboxResult"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:background="@color/cipher_bg"
+                        android:fontFamily="monospace"
+                        android:padding="10dp"
+                        android:text="Ready. Tap Shield &amp; Simulate to verify 4-stage RAM masking."
+                        android:textColor="@color/cipher_text"
+                        android:textSize="11sp" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- TAB 2: VISION & FILE DLP -->
+            <LinearLayout
+                android:id="@+id/panelVision"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@color/cipher_surface"
+                    android:orientation="vertical"
+                    android:padding="12dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="monospace"
+                        android:text="OFFLINE VISION &amp; FILE DLP LAB"
+                        android:textColor="@color/cipher_emerald_bright"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:orientation="horizontal">
+
+                        <Button
+                            android:id="@+id/btnSampleCard"
+                            android:layout_width="0dp"
+                            android:layout_height="40dp"
+                            android:layout_marginEnd="6dp"
+                            android:layout_weight="1"
+                            android:backgroundTint="@color/cipher_emerald"
+                            android:text="Test Sample Card"
+                            android:textColor="@color/cipher_bg"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+
+                        <Button
+                            android:id="@+id/btnSampleEnv"
+                            android:layout_width="0dp"
+                            android:layout_height="40dp"
+                            android:layout_weight="1"
+                            android:backgroundTint="@color/cipher_emerald"
+                            android:text="Test .env Screen"
+                            android:textColor="@color/cipher_bg"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:orientation="horizontal">
+
+                        <Button
+                            android:id="@+id/btnPickImage"
+                            android:layout_width="0dp"
+                            android:layout_height="40dp"
+                            android:layout_marginEnd="6dp"
+                            android:layout_weight="1"
+                            android:backgroundTint="@color/cipher_surface_alt"
+                            android:text="Pick Gallery Image"
+                            android:textColor="@color/cipher_text"
+                            android:textSize="11sp" />
+
+                        <Button
+                            android:id="@+id/btnPickFile"
+                            android:layout_width="0dp"
+                            android:layout_height="40dp"
+                            android:layout_weight="1"
+                            android:backgroundTint="@color/cipher_surface_alt"
+                            android:text="Mask Secret File"
+                            android:textColor="@color/cipher_text"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tvVisionStatus"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:fontFamily="monospace"
+                        android:text="ML Kit Offline OCR Ready (Tap any test button or Share an image to CipherGateway)"
+                        android:textColor="@color/cipher_emerald_bright"
+                        android:textSize="11sp" />
+
+                    <ImageView
+                        android:id="@+id/ivVisionPreview"
+                        android:layout_width="match_parent"
+                        android:layout_height="220dp"
+                        android:layout_marginTop="8dp"
+                        android:adjustViewBounds="true"
+                        android:background="@color/cipher_bg"
+                        android:contentDescription="Vision Redaction Preview"
+                        android:scaleType="fitCenter" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:orientation="horizontal">
+
+                        <Button
+                            android:id="@+id/btnFlipPreview"
+                            android:layout_width="0dp"
+                            android:layout_height="38dp"
+                            android:layout_marginEnd="6dp"
+                            android:layout_weight="1"
+                            android:backgroundTint="@color/cipher_surface_alt"
+                            android:text="Flip Raw / Redacted"
+                            android:textColor="@color/cipher_text"
+                            android:textSize="11sp" />
+
+                        <Button
+                            android:id="@+id/btnShareCleanOutput"
+                            android:layout_width="0dp"
+                            android:layout_height="38dp"
+                            android:layout_weight="1"
+                            android:backgroundTint="@color/cipher_emerald"
+                            android:text="Share Safe to AI App"
+                            android:textColor="@color/cipher_bg"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tvFileOutput"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:background="@color/cipher_bg"
+                        android:fontFamily="monospace"
+                        android:padding="10dp"
+                        android:text="File/Image Threat Log appears here."
+                        android:textColor="@color/cipher_text"
+                        android:textSize="11sp" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- TAB 3: WIRETAP & AUDIT -->
+            <LinearLayout
+                android:id="@+id/panelWiretap"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@color/cipher_surface"
+                    android:orientation="vertical"
+                    android:padding="12dp">
+
+                    <TextView
+                        android:id="@+id/tvAuditChainStatus"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="monospace"
+                        android:text="SHA-256 Chain: VERIFIED (0 links) · 0 Bytes on Disk"
+                        android:textColor="@color/cipher_emerald_bright"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:orientation="horizontal">
+
+                        <Button
+                            android:id="@+id/btnExportHtml"
+                            android:layout_width="0dp"
+                            android:layout_height="38dp"
+                            android:layout_marginEnd="6dp"
+                            android:layout_weight="1"
+                            android:backgroundTint="@color/cipher_emerald"
+                            android:text="Export HTML Cert"
+                            android:textColor="@color/cipher_bg"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+
+                        <Button
+                            android:id="@+id/btnExportJson"
+                            android:layout_width="0dp"
+                            android:layout_height="38dp"
+                            android:layout_marginEnd="6dp"
+                            android:layout_weight="1"
+                            android:backgroundTint="@color/cipher_surface_alt"
+                            android:text="Export JSON"
+                            android:textColor="@color/cipher_text"
+                            android:textSize="11sp" />
+
+                        <Button
+                            android:id="@+id/btnClearTelemetry"
+                            android:layout_width="wrap_content"
+                            android:layout_height="38dp"
+                            android:backgroundTint="#7F1D1D"
+                            android:text="Clear"
+                            android:textColor="@color/cipher_text"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:fontFamily="monospace"
+                        android:text="LIVE OUTBOUND WIRETAP (SANITIZED VIEW)"
+                        android:textColor="@color/cipher_muted"
+                        android:textSize="11sp" />
+
+                    <TextView
+                        android:id="@+id/tvWiretapFeed"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:background="@color/cipher_bg"
+                        android:fontFamily="monospace"
+                        android:padding="10dp"
+                        android:text="No cloud-bound traffic captured yet."
+                        android:textColor="@color/cipher_text"
+                        android:textSize="11sp" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- TAB 4: BENCHMARK -->
+            <LinearLayout
+                android:id="@+id/panelBenchmark"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@color/cipher_surface"
+                    android:orientation="vertical"
+                    android:padding="12dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="monospace"
+                        android:text="ON-DEVICE BENCHMARK SUITE (68 LABELED CASES)"
+                        android:textColor="@color/cipher_emerald_bright"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <Button
+                        android:id="@+id/btnRunOnDeviceBenchmark"
+                        android:layout_width="match_parent"
+                        android:layout_height="44dp"
+                        android:layout_marginTop="8dp"
+                        android:backgroundTint="@color/cipher_emerald"
+                        android:text="RUN 68-CASE BENCHMARK ON PHONE CPU"
+                        android:textColor="@color/cipher_bg"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvBenchmarkOutput"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:background="@color/cipher_bg"
+                        android:fontFamily="monospace"
+                        android:padding="12dp"
+                        android:text="Tap RUN to measure live Android ARM CPU Precision, Recall, F1, Clean FPR, Injection Shield Recall, Vault Round-Trip, and P50/P95 latency."
+                        android:textColor="@color/cipher_text"
+                        android:textSize="11sp" />
+                </LinearLayout>
+            </LinearLayout>
+        </FrameLayout>
+    </ScrollView>
+</LinearLayout>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.CipherGatewayShield" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/cipher_emerald</item>
+        <item name="colorPrimaryVariant">@color/cipher_surface</item>
+        <item name="colorOnPrimary">@color/cipher_bg</item>
+        <item name="colorSecondary">@color/cipher_emerald_bright</item>
+        <item name="android:statusBarColor">@color/cipher_bg</item>
+        <item name="android:navigationBarColor">@color/cipher_bg</item>
+        <item name="android:windowBackground">@color/cipher_bg</item>
+        <item name="android:textColor">@color/cipher_text</item>
+    </style>
+</resources>

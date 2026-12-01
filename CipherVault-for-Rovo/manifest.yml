@@ -1,0 +1,142 @@
+app:
+  id: ari:cloud:ecosystem::app/00000000-0000-0000-0000-000000000000
+  runtime:
+    name: nodejs22.x
+
+modules:
+  # 1. MCP Server exposing agent-safe tokenized tools to Rovo Studio & external MCP clients
+  rovo:mcp:
+    - key: ciphervault-mcp-server
+      tools:
+        - get-issue-safe
+        - search-issues-safe
+        - get-page-safe
+
+  # 2. Custom Rovo Agent grounded exclusively on CipherVault tokenized actions
+  rovo:agent:
+    - key: ciphervault-agent
+      name: CipherVault Privacy Guard
+      description: >
+        Zero-egress privacy assistant that reads Jira, JSM, and Confluence content
+        only through tokenized CipherVault actions so raw PII and secrets never leave Atlassian.
+      prompt: >
+        You are CipherVault Privacy Guard. NEVER ask users to paste raw secrets or PII.
+        Always retrieve Jira issues, JQL results, and Confluence pages strictly through your
+        CipherVault safe-read actions (get-issue-safe, search-issues-safe, get-page-safe).
+        Tokens formatted as {{VAULT_...}} represent protected sensitive values stored securely
+        inside Forge KVS. Reason accurately over the structure of those tokens without trying
+        to guess the underlying raw values.
+      conversationStarters:
+        - "Safely summarize the current Jira ticket without exposing PII."
+        - "Check if recent customer requests contain tokenized leaks."
+      actions:
+        - get-issue-safe
+        - search-issues-safe
+        - get-page-safe
+
+  # 3. Forge Actions powering both rovo:mcp and rovo:agent
+  action:
+    - key: get-issue-safe
+      function: get-issue-safe-fn
+      actionVerb: GET
+      name: Get Jira Issue Safe
+      description: >
+        Fetches a Jira or JSM issue with API keys, payment cards, national IDs, phones,
+        passphrases, and internal IPs replaced by reversible {{VAULT_*}} tokens.
+      schema: get-issue-safe-schema
+
+    - key: search-issues-safe
+      function: search-issues-safe-fn
+      actionVerb: GET
+      name: Search Jira Issues Safe
+      description: >
+        Runs a JQL query as the calling user and returns tokenized summaries and previews
+        safe for LLM consumption.
+      schema: search-issues-safe-schema
+
+    - key: get-page-safe
+      function: get-page-safe-fn
+      actionVerb: GET
+      name: Get Confluence Page Safe
+      description: >
+        Fetches a Confluence Cloud page as the calling user with credentials and PII
+        tokenized into {{VAULT_*}} placeholders.
+      schema: get-page-safe-schema
+
+  # 4. Human-only permission-checked issue panel
+  jira:issuePanel:
+    - key: ciphervault-issue-panel
+      title: CipherVault PII & Secret Audit
+      resource: panel-ui
+      resolver:
+        function: issue-panel-resolver
+      render: native
+
+  # 5. Jira issue lifecycle trigger for automatic secret-leak detection & rotation workflow
+  trigger:
+    - key: ciphervault-issue-leak-trigger
+      events:
+        - avi:jira:created:issue
+        - avi:jira:updated:issue
+      function: issue-leak-trigger-fn
+
+  # 6. Forge Serverless Functions
+  function:
+    - key: get-issue-safe-fn
+      handler: index.getIssueSafe
+    - key: search-issues-safe-fn
+      handler: index.searchIssuesSafe
+    - key: get-page-safe-fn
+      handler: index.getPageSafe
+    - key: issue-leak-trigger-fn
+      handler: index.onIssueChanged
+    - key: issue-panel-resolver
+      handler: index.issuePanelResolver
+
+schemas:
+  - key: get-issue-safe-schema
+    inputSchema:
+      type: object
+      properties:
+        issueKey:
+          type: string
+          description: Jira issue key (e.g. SUP-104)
+      required:
+        - issueKey
+      additionalProperties: false
+
+  - key: search-issues-safe-schema
+    inputSchema:
+      type: object
+      properties:
+        jql:
+          type: string
+          description: JQL query string
+        maxResults:
+          type: integer
+          description: Maximum number of issues to return (1-25)
+      required:
+        - jql
+      additionalProperties: false
+
+  - key: get-page-safe-schema
+    inputSchema:
+      type: object
+      properties:
+        pageId:
+          type: string
+          description: Confluence Cloud page ID
+      required:
+        - pageId
+      additionalProperties: false
+
+resources:
+  - key: panel-ui
+    path: src/frontend/index.jsx
+
+permissions:
+  scopes:
+    - read:jira-work
+    - write:jira-work
+    - read:page:confluence
+    - storage:app

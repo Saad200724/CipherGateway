@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">CipherGateway Shield</string>
+    <string name="accessibility_service_label">CipherGateway Universal AI Sentinel</string>
+    <string name="accessibility_service_description">Monitors ChatGPT, Gemini, Claude, Grok, Perplexity, and AI web apps in RAM to mask credit cards, BD NID, Fintech KYC, API keys, and block prompt injections before data leaves the phone.</string>
+</resources>

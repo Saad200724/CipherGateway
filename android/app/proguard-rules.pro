@@ -1,0 +1,3 @@
+-keep class com.ciphergateway.shield.core.** { *; }
+-keep class com.ciphergateway.shield.service.** { *; }
+-keep class com.ciphergateway.shield.vision.** { *; }

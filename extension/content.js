@@ -1,0 +1,1113 @@
+// CipherGateway Content Script // Manifest V3
+// Production-Grade Cognitive DLP, Optical PII Redaction & 2-Way De-tokenization Engine
+// Supported Platforms: ChatGPT (chatgpt.com) & Google Gemini (gemini.google.com)
+
+(function () {
+  "use strict";
+
+  // Prevent multiple injections
+  if (window.__CIPHERGATEWAY_INJECTED__) return;
+  window.__CIPHERGATEWAY_INJECTED__ = true;
+
+  // In-Memory Session Token Vault (Zero disk persistence)
+  // Maps {{CIPHER_CAT_N}} => Original Real Value
+  const tabTokenVault = {};
+
+  let shieldConfig = {
+    shield_enabled: true,
+    policy_cards: true,
+    policy_nid: true,
+    policy_secrets: true,
+    policy_ncii: true,
+    policy_autodemask: false // Default to false so user visually sees tokens in AI responses
+  };
+
+  let isInterceptingPrompt = false;
+  let isSubmittingSanitized = false;
+  let isInternalDispatch = false;
+  const processedFilesSet = new WeakSet();
+
+  // Load state from chrome.storage.local safely
+  try {
+    if (chrome?.storage?.local) {
+      chrome.storage.local.get(shieldConfig, (res) => {
+        if (!chrome.runtime?.lastError && res) {
+          Object.assign(shieldConfig, res);
+        }
+        updateHudBadge();
+      });
+
+      chrome.storage.onChanged.addListener((changes, area) => {
+        if (area === "local") {
+          for (const [key, change] of Object.entries(changes)) {
+            if (key in shieldConfig) {
+              shieldConfig[key] = change.newValue;
+            }
+          }
+          updateHudBadge();
+          if (changes.shield_enabled) {
+            showToast(
+              shieldConfig.shield_enabled ? "CipherGateway Shield: ACTIVATED" : "CipherGateway Shield: DISABLED",
+              shieldConfig.shield_enabled ? "shield" : "warn",
+              2500
+            );
+          }
+        }
+      });
+    }
+  } catch (e) {}
+
+  // Helper: Bridge to privileged Background Service Worker
+  // Safe against "Extension context invalidated"
+  function sendBackgroundMessage(msg) {
+    return new Promise((resolve) => {
+      try {
+        if (!chrome?.runtime?.id) {
+          showToast("CipherGateway updated: Please refresh (F5) this tab to activate protection.", "warn", 6000);
+          resolve({ error: "Extension context invalidated" });
+          return;
+        }
+        chrome.runtime.sendMessage(msg, (response) => {
+          if (chrome.runtime?.lastError) {
+            const errStr = chrome.runtime.lastError.message || "";
+            if (errStr.includes("context invalidated") || errStr.includes("disconnected")) {
+              showToast("CipherGateway updated: Please refresh (F5) this tab to activate protection.", "warn", 6000);
+            }
+            resolve({ error: errStr });
+          } else {
+            resolve(response || {});
+          }
+        });
+      } catch (e) {
+        const errStr = e.message || "";
+        if (errStr.includes("context invalidated") || errStr.includes("disconnected")) {
+          showToast("CipherGateway updated: Please refresh (F5) this tab to activate protection.", "warn", 6000);
+        }
+        resolve({ error: errStr });
+      }
+    });
+  }
+
+  // Helper: Convert File to base64 string
+  function fileToBase64(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const parts = reader.result.split(",");
+        resolve(parts[1] || "");
+      };
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+  }
+
+  // Helper: Convert base64 string back to File
+  function base64ToFile(base64, filename, mimeType) {
+    const byteChars = atob(base64);
+    const byteNumbers = new Array(byteChars.length);
+    for (let i = 0; i < byteChars.length; i++) {
+      byteNumbers[i] = byteChars.charCodeAt(i);
+    }
+    const byteArray = new Uint8Array(byteNumbers);
+    return new File([byteArray], filename, { type: mimeType });
+  }
+
+  // ==========================================
+  // SINGLE SLEEK CYBERPUNK TOAST NOTIFICATION
+  // Never stacks multiple toasts; smooth glassmorphism
+  // ==========================================
+  let activeToastTimer = null;
+
+  function showToast(message, type = "info", duration = 3000) {
+    let container = document.getElementById("ciphergateway-toast-container");
+    if (!container) {
+      container = document.createElement("div");
+      container.id = "ciphergateway-toast-container";
+      container.style.cssText = `
+        position: fixed;
+        bottom: 24px;
+        right: 24px;
+        z-index: 99999999;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        pointer-events: none;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      `;
+      document.body.appendChild(container);
+    }
+
+    if (activeToastTimer) {
+      clearTimeout(activeToastTimer);
+      activeToastTimer = null;
+    }
+
+    container.innerHTML = "";
+
+    const toast = document.createElement("div");
+    toast.style.cssText = `
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 18px;
+      border-radius: 9999px;
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: -0.1px;
+      box-shadow: 0 10px 32px rgba(0, 0, 0, 0.65);
+      backdrop-filter: blur(16px);
+      transition: all 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+      transform: translateY(14px) scale(0.96);
+      opacity: 0;
+      pointer-events: auto;
+      max-width: 440px;
+      border: 1px solid;
+    `;
+
+    if (type === "error" || type === "danger") {
+      toast.style.backgroundColor = "rgba(24, 7, 10, 0.94)";
+      toast.style.borderColor = "#F43F5E";
+      toast.style.color = "#FDA4AF";
+      toast.style.boxShadow = "0 10px 32px rgba(244, 63, 94, 0.25)";
+      toast.innerHTML = `<span style="font-size: 15px;">🚨</span> <span>${message}</span>`;
+    } else if (type === "success" || type === "shield") {
+      toast.style.backgroundColor = "rgba(4, 28, 29, 0.94)";
+      toast.style.borderColor = "#10B981";
+      toast.style.color = "#DAF1DE";
+      toast.style.boxShadow = "0 10px 32px rgba(16, 185, 129, 0.25)";
+      toast.innerHTML = `<span style="font-size: 15px;">🛡️</span> <span>${message}</span>`;
+    } else if (type === "warn") {
+      toast.style.backgroundColor = "rgba(33, 21, 5, 0.94)";
+      toast.style.borderColor = "#F59E0B";
+      toast.style.color = "#FDE68A";
+      toast.style.boxShadow = "0 10px 32px rgba(245, 158, 11, 0.25)";
+      toast.innerHTML = `<span style="font-size: 15px;">⚠️</span> <span>${message}</span>`;
+    } else {
+      toast.style.backgroundColor = "rgba(8, 38, 33, 0.94)";
+      toast.style.borderColor = "#235347";
+      toast.style.color = "#DAF1DE";
+      toast.style.boxShadow = "0 10px 32px rgba(35, 83, 71, 0.25)";
+      toast.innerHTML = `<span style="font-size: 15px;">🔒</span> <span>${message}</span>`;
+    }
+
+    container.appendChild(toast);
+
+    requestAnimationFrame(() => {
+      toast.style.transform = "translateY(0) scale(1)";
+      toast.style.opacity = "1";
+    });
+
+    activeToastTimer = setTimeout(() => {
+      toast.style.transform = "translateY(-10px) scale(0.96)";
+      toast.style.opacity = "0";
+      setTimeout(() => {
+        if (toast.parentNode) toast.remove();
+      }, 250);
+    }, duration);
+  }
+
+  // ==========================================
+  // FLOATING HUD STATUS PILL
+  // ==========================================
+  function createOrGetHudBadge() {
+    let badge = document.getElementById("ciphergateway-hud-pill");
+    if (badge) return badge;
+
+    badge = document.createElement("div");
+    badge.id = "ciphergateway-hud-pill";
+    badge.style.cssText = `
+      position: fixed;
+      bottom: 18px;
+      left: 18px;
+      z-index: 9999998;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 14px;
+      border-radius: 9999px;
+      background: rgba(5, 31, 32, 0.88);
+      border: 1px solid #163832;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
+      backdrop-filter: blur(10px);
+      cursor: pointer;
+      user-select: none;
+      transition: all 0.25s ease;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    `;
+
+    badge.innerHTML = `
+      <div id="cg-hud-dot" style="width: 8px; height: 8px; border-radius: 50%; background: #10B981; box-shadow: 0 0 6px #10B981;"></div>
+      <span style="font-size: 11px; font-weight: 700; color: #DAF1DE; letter-spacing: -0.2px;">CipherGateway</span>
+      <span id="cg-hud-count" style="font-size: 10px; font-weight: 600; color: #8EB69B; background: #0B2B26; padding: 2px 6px; border-radius: 6px; border: 1px solid #235347;">Active</span>
+    `;
+
+    badge.addEventListener("mouseenter", () => {
+      badge.style.transform = "scale(1.05)";
+      badge.style.borderColor = "#8EB69B";
+    });
+    badge.addEventListener("mouseleave", () => {
+      badge.style.transform = "scale(1.0)";
+      badge.style.borderColor = "#163832";
+    });
+    badge.addEventListener("click", () => {
+      window.open("http://127.0.0.1:8000/", "_blank");
+    });
+
+    document.body.appendChild(badge);
+    return badge;
+  }
+
+  function updateHudBadge() {
+    const badge = createOrGetHudBadge();
+    const dot = document.getElementById("cg-hud-dot");
+    const count = document.getElementById("cg-hud-count");
+    if (!shieldConfig.shield_enabled) {
+      if (dot) {
+        dot.style.background = "#EF4444";
+        dot.style.boxShadow = "none";
+      }
+      if (count) count.textContent = "Disabled";
+    } else {
+      if (dot) {
+        dot.style.background = "#10B981";
+        dot.style.boxShadow = "0 0 6px #10B981";
+      }
+      const tokenCount = Object.keys(tabTokenVault).length;
+      if (count) count.textContent = tokenCount > 0 ? `${tokenCount} Protected` : "Active";
+    }
+  }
+
+  // ==========================================
+  // INPUT DETECTION & VALUE MANIPULATION
+  // Supports modern ChatGPT (ProseMirror, Lexical) & Google Gemini (Quill)
+  // ==========================================
+  function findPromptInput() {
+    // 1. Google Gemini Editor (.ql-editor inside rich-textarea)
+    const geminiEditor = document.querySelector(".ql-editor") || 
+                         document.querySelector("rich-textarea textarea") ||
+                         document.querySelector("rich-textarea [contenteditable='true']");
+    if (geminiEditor && window.location.hostname.includes("gemini.google.com")) return geminiEditor;
+
+    // 2. ChatGPT Selectors (ProseMirror, Lexical, div contenteditable)
+    const chatgptEl = document.querySelector("#prompt-textarea, div[data-placeholder][contenteditable='true'], div.ProseMirror[contenteditable='true'], [data-id='root'] [contenteditable='true']");
+    if (chatgptEl) return chatgptEl;
+
+    // 3. Fallback generic active input
+    const active = document.activeElement;
+    if (active && (active.tagName === "TEXTAREA" || active.isContentEditable)) {
+      return active;
+    }
+
+    return geminiEditor || document.querySelector("textarea, [contenteditable='true']");
+  }
+
+  function getInputValue(el) {
+    if (!el) return "";
+    if (el.tagName === "TEXTAREA" || el.tagName === "INPUT") {
+      return el.value || "";
+    }
+    return el.innerText || el.textContent || "";
+  }
+
+  function setInputValue(el, text) {
+    if (!el) return;
+    el.focus();
+
+    if (el.tagName === "TEXTAREA" || el.tagName === "INPUT") {
+      const nativeSetter = Object.getOwnPropertyDescriptor(
+        window.HTMLTextAreaElement.prototype,
+        "value"
+      )?.set;
+      if (nativeSetter) {
+        nativeSetter.call(el, text);
+      } else {
+        el.value = text;
+      }
+      el.dispatchEvent(new Event("input", { bubbles: true, cancelable: true }));
+      el.dispatchEvent(new Event("change", { bubbles: true, cancelable: true }));
+      return;
+    }
+
+    // Rich contenteditable editors (Quill on Google Gemini, ProseMirror/Lexical on ChatGPT)
+    const targetNode = el.querySelector("p") || el;
+    targetNode.focus();
+
+    // Strategy 1: Select all and execute insertText (updates Quill Delta & ProseMirror transaction)
+    try {
+      const selection = window.getSelection();
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      selection.removeAllRanges();
+      selection.addRange(range);
+      document.execCommand("selectAll", false, null);
+      document.execCommand("insertText", false, text);
+    } catch (err) {}
+
+    // Strategy 2: If text didn't update in DOM, simulate paste event
+    const curVal = el.innerText || el.textContent || "";
+    if (!curVal.includes("{{CIPHER_")) {
+      try {
+        const dt = new DataTransfer();
+        dt.setData("text/plain", text);
+        const pasteEvt = new ClipboardEvent("paste", {
+          bubbles: true,
+          cancelable: true,
+          clipboardData: dt
+        });
+        targetNode.dispatchEvent(pasteEvt);
+      } catch (err) {}
+    }
+
+    // Strategy 3: Safe direct text node update (preserving existing <p> so Quill Blot isn't destroyed)
+    const curVal2 = el.innerText || el.textContent || "";
+    if (!curVal2.includes("{{CIPHER_")) {
+      targetNode.textContent = text;
+    }
+
+    // Dispatch synthetic input events to synchronize React / Angular state
+    try {
+      el.dispatchEvent(new InputEvent("beforeinput", { bubbles: true, cancelable: true, inputType: "insertText", data: text }));
+      el.dispatchEvent(new InputEvent("input", { bubbles: true, cancelable: true, inputType: "insertText", data: text }));
+      el.dispatchEvent(new Event("input", { bubbles: true, cancelable: true }));
+      el.dispatchEvent(new Event("change", { bubbles: true, cancelable: true }));
+    } catch (e) {}
+  }
+
+  function findSendButton() {
+    // 1. Check Gemini send button specifically
+    const geminiSend = document.querySelector(
+      '.send-button, button.send-button, .send-button-container button, rich-textarea ~ button, rich-textarea ~ div button, button[aria-label*="Send" i], button[aria-label*="Submit" i], button[aria-label*="prompt" i], button[aria-label*="message" i]'
+    );
+    if (geminiSend && window.location.hostname.includes("gemini.google.com")) {
+      return geminiSend;
+    }
+
+    // 2. Check ChatGPT and general send buttons
+    const chatgptSend = document.querySelector(
+      'button[data-testid="composer-send-button"], button[data-testid="send-button"], button[data-testid="fruitjuice-send-button"], button[data-testid*="send"], button[aria-label*="Send" i], button[aria-label*="Submit" i], button.send-button, .send-button-container button'
+    );
+    if (chatgptSend) return chatgptSend;
+
+    // 3. Any button with send icon or aria-label in composer
+    const composer = document.querySelector("rich-textarea, #prompt-textarea, [data-id='root']")?.parentElement;
+    if (composer) {
+      const btn = composer.querySelector("button:not([disabled])");
+      if (btn) return btn;
+    }
+
+    return null;
+  }
+
+  function findFileInput() {
+    return document.querySelector(
+      'input[type="file"], rich-textarea input[type="file"], input[type="file"][accept*="image"]'
+    );
+  }
+
+  // ==========================================
+  // TEXT PROMPT INTERCEPTION
+  // Dual-Bridge: Privileged Background Service Worker + Direct Fetch
+  // ==========================================
+  async function processPromptText(rawText) {
+    if (!rawText || !rawText.trim()) return null;
+
+    // Bridge 1: Background Service Worker (Immune to page CSP / PNA)
+    const bgRes = await sendBackgroundMessage({
+      action: "PROCESS_PROMPT",
+      prompt: rawText
+    });
+
+    if (bgRes && !bgRes.error) {
+      if (bgRes.blocked) {
+        return { blocked: true, reason: bgRes.reason || "Adversarial Injection Detected" };
+      }
+      if (bgRes.success && bgRes.data) {
+        const data = bgRes.data;
+        if (data.token_map && typeof data.token_map === "object") {
+          Object.assign(tabTokenVault, data.token_map);
+          updateHudBadge();
+        }
+        return {
+          blocked: false,
+          sanitized_prompt: data.sanitized_prompt || data.masked_text || rawText,
+          masking_count: data.masking_count || 0,
+          token_map: data.token_map || {},
+          threats: data.detected_threats || []
+        };
+      }
+    }
+
+    // Bridge 2: Direct Fetch Fallback
+    try {
+      const res = await fetch("http://127.0.0.1:8000/api/process", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          prompt: rawText,
+          upstream_target: "mock",
+          model: "qwen2.5-coder:7b"
+        })
+      });
+
+      if (res.status === 403) {
+        const errData = await res.json().catch(() => ({}));
+        return { blocked: true, reason: errData.detail?.message || "Adversarial Injection Detected" };
+      }
+
+      if (res.ok) {
+        const data = await res.json();
+        if (data.token_map && typeof data.token_map === "object") {
+          Object.assign(tabTokenVault, data.token_map);
+          updateHudBadge();
+        }
+        return {
+          blocked: false,
+          sanitized_prompt: data.sanitized_prompt || data.masked_text || rawText,
+          masking_count: data.masking_count || 0,
+          token_map: data.token_map || {},
+          threats: data.detected_threats || []
+        };
+      }
+    } catch (err) {
+      console.warn("[CipherGateway] Local node direct fetch fallback unreachable:", err);
+    }
+    return null;
+  }
+
+  async function handlePromptSubmission(e) {
+    if (isSubmittingSanitized) return; // Allow sanitized prompt to submit directly!
+    if (!shieldConfig.shield_enabled || isInterceptingPrompt) return;
+
+    const input = findPromptInput();
+    if (!input) return;
+
+    const originalText = getInputValue(input);
+    if (!originalText || !originalText.trim()) return;
+
+    if (originalText.includes("{{CIPHER_")) return;
+
+    e.preventDefault();
+    e.stopImmediatePropagation();
+
+    isInterceptingPrompt = true;
+
+    try {
+      const result = await processPromptText(originalText);
+
+      if (!result) {
+        isInterceptingPrompt = false;
+        triggerSubmit();
+        return;
+      }
+
+      if (result.blocked) {
+        showToast(`Quarantined: ${result.reason}`, "danger", 5000);
+        try {
+          if (chrome?.storage?.local) {
+            chrome.storage.local.get({ threats_blocked: 0 }, (data) => {
+              chrome.storage.local.set({ threats_blocked: (data?.threats_blocked || 0) + 1 });
+            });
+          }
+        } catch (e) {}
+        isInterceptingPrompt = false;
+        return;
+      }
+
+      if (result.masking_count > 0) {
+        setInputValue(input, result.sanitized_prompt);
+
+        try {
+          if (chrome?.storage?.local) {
+            chrome.storage.local.get({ prompts_masked: 0 }, (data) => {
+              chrome.storage.local.set({ prompts_masked: (data?.prompts_masked || 0) + result.masking_count });
+            });
+          }
+        } catch (e) {}
+
+        const entityLabel = result.masking_count === 1 ? "Secret" : "Secrets";
+        showToast(
+          `CipherGateway: ${result.masking_count} PII ${entityLabel} Masked with Ephemeral RAM Tokens`,
+          "shield",
+          3500
+        );
+
+        // Allow UI framework (React/ProseMirror or Angular/Quill) to absorb change
+        const isGemini = window.location.hostname.includes("gemini.google.com");
+        setTimeout(() => {
+          triggerSubmit();
+        }, isGemini ? 250 : 150);
+      } else {
+        isInterceptingPrompt = false;
+        triggerSubmit();
+      }
+    } catch (err) {
+      console.error("[CipherGateway] Interception error:", err);
+      isInterceptingPrompt = false;
+      triggerSubmit();
+    }
+  }
+
+  function triggerSubmit() {
+    isSubmittingSanitized = true;
+    const isGemini = window.location.hostname.includes("gemini.google.com");
+    const waitTime = isGemini ? 250 : 80;
+
+    setTimeout(() => {
+      const sendBtn = findSendButton();
+      if (sendBtn) {
+        // Unlock button if Angular or React disabled it during input mutation
+        if (sendBtn.disabled || sendBtn.getAttribute("aria-disabled") === "true") {
+          sendBtn.removeAttribute("disabled");
+          sendBtn.setAttribute("aria-disabled", "false");
+          sendBtn.classList.remove("disabled");
+        }
+        sendBtn.click();
+      }
+
+      // If on Gemini and sendBtn was clicked, also dispatch Enter key as backup if input not cleared
+      if (isGemini) {
+        setTimeout(() => {
+          const input = findPromptInput();
+          if (input) {
+            input.dispatchEvent(
+              new KeyboardEvent("keydown", {
+                key: "Enter",
+                code: "Enter",
+                keyCode: 13,
+                which: 13,
+                bubbles: true,
+                cancelable: true
+              })
+            );
+          }
+        }, 80);
+      } else if (!sendBtn) {
+        const input = findPromptInput();
+        if (input) {
+          input.dispatchEvent(
+            new KeyboardEvent("keydown", {
+              key: "Enter",
+              code: "Enter",
+              keyCode: 13,
+              which: 13,
+              bubbles: true,
+              cancelable: true
+            })
+          );
+        }
+      }
+
+      setTimeout(() => {
+        isSubmittingSanitized = false;
+        isInterceptingPrompt = false;
+      }, isGemini ? 500 : 350);
+    }, waitTime);
+  }
+
+  document.addEventListener(
+    "keydown",
+    (e) => {
+      if (isSubmittingSanitized) return;
+      if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+        const input = findPromptInput();
+        if (input && (input === e.target || input.contains(e.target))) {
+          handlePromptSubmission(e);
+        }
+      }
+    },
+    true
+  );
+
+  document.addEventListener(
+    "click",
+    (e) => {
+      if (isSubmittingSanitized) return;
+      const clickedBtn = e.target.closest ? e.target.closest('button, [role="button"]') : null;
+      if (!clickedBtn) return;
+
+      const btn = findSendButton();
+      const isSend = (btn && (clickedBtn === btn || btn.contains(clickedBtn))) ||
+        (clickedBtn.className && clickedBtn.className.toString().includes("send-button")) ||
+        (clickedBtn.getAttribute("aria-label") || "").toLowerCase().includes("send") ||
+        (clickedBtn.getAttribute("aria-label") || "").toLowerCase().includes("submit");
+
+      if (isSend) {
+        handlePromptSubmission(e);
+      }
+    },
+    true
+  );
+
+  // ==========================================
+  // REAL-TIME 2-WAY AI DE-TOKENIZATION
+  // IMPORTANT: NEVER de-tokenize user's own prompt bubbles!
+  // Preserves {{CIPHER_...}} in user bubbles for visible security proof.
+  // ==========================================
+  function isUserBubble(node) {
+    if (!node) return false;
+    const el = node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement;
+    if (!el || !el.closest) return false;
+    return Boolean(
+      el.closest('[data-message-author-role="user"]') ||
+      el.closest('[data-testid*="user"]') ||
+      el.closest('.user-message') ||
+      el.closest('user-query') ||
+      el.closest('.user-query') ||
+      el.closest('.user-query-container') ||
+      el.closest('.query-text') ||
+      el.closest('textarea') ||
+      el.closest('[contenteditable="true"]') ||
+      el.closest('#prompt-textarea') ||
+      el.closest('rich-textarea')
+    );
+  }
+
+  function deTokenizeNode(node) {
+    if (!shieldConfig.policy_autodemask) return;
+    if (Object.keys(tabTokenVault).length === 0) return;
+    if (isUserBubble(node)) return; // NEVER demask user prompt! Keep tokens visible!
+
+    if (node.nodeType === Node.TEXT_NODE) {
+      let text = node.nodeValue;
+      if (!text || !text.includes("{{CIPHER_")) return;
+
+      let changed = false;
+      for (const [token, realVal] of Object.entries(tabTokenVault)) {
+        if (text.includes(token)) {
+          // Replace token with real value + Lock Vault Indicator
+          text = text.replaceAll(token, `${realVal} 🔒[Vault]`);
+          changed = true;
+        }
+      }
+
+      if (changed) {
+        node.nodeValue = text;
+      }
+    } else if (node.nodeType === Node.ELEMENT_NODE) {
+      if (node.tagName === "SCRIPT" || node.tagName === "STYLE" || node.id?.startsWith("ciphergateway-")) {
+        return;
+      }
+      for (const child of Array.from(node.childNodes)) {
+        deTokenizeNode(child);
+      }
+    }
+  }
+
+  let demaskScheduled = false;
+  const observer = new MutationObserver((mutations) => {
+    if (!shieldConfig.policy_autodemask || Object.keys(tabTokenVault).length === 0) return;
+
+    if (!demaskScheduled) {
+      demaskScheduled = true;
+      requestAnimationFrame(() => {
+        demaskScheduled = false;
+        for (const m of mutations) {
+          if (m.type === "childList") {
+            for (const added of m.addedNodes) {
+              deTokenizeNode(added);
+            }
+          } else if (m.type === "characterData") {
+            deTokenizeNode(m.target);
+          }
+        }
+      });
+    }
+  });
+
+  observer.observe(document.body, {
+    childList: true,
+    subtree: true,
+    characterData: true
+  });
+
+  // ==========================================
+  // IMAGE UPLOAD / PASTE / DROP INTERCEPTION
+  // Privileged Service Worker Bridge + Direct Fetch Fallback
+  // ==========================================
+  async function processImageFile(file) {
+    if (!shieldConfig.shield_enabled || !shieldConfig.policy_ncii || !file.type.startsWith("image/")) {
+      return { status: "PASSTHROUGH", file };
+    }
+
+    if (processedFilesSet.has(file)) {
+      return { status: "ALREADY_PROCESSED", file };
+    }
+
+    showToast("CipherGateway: Scanning image in-memory for NCII & PII...", "info", 1800);
+
+    // Bridge 1: Background Service Worker (100% immune to page CSP, Mixed-Content, and PNA restrictions)
+    try {
+      const base64Data = await fileToBase64(file);
+      const bgRes = await sendBackgroundMessage({
+        action: "PROCESS_IMAGE",
+        filename: file.name,
+        mimeType: file.type || "image/png",
+        base64Data: base64Data
+      });
+
+      if (bgRes && !bgRes.error) {
+        if (bgRes.status === "BLOCKED") {
+          showToast("Upload Quarantined: Explicit/NCII Content Detected (Zero-Trust Active)", "danger", 5000);
+          try {
+            if (chrome?.storage?.local) {
+              chrome.storage.local.get({ threats_blocked: 0 }, (data) => {
+                chrome.storage.local.set({ threats_blocked: (data?.threats_blocked || 0) + 1 });
+              });
+            }
+          } catch (e) {}
+          return { status: "BLOCKED", reason: bgRes.reason };
+        }
+
+        if (bgRes.status === "ALLOWED") {
+          const processedFile = base64ToFile(bgRes.base64Data, file.name, bgRes.mimeType || file.type || "image/png");
+          processedFilesSet.add(processedFile);
+
+          if (bgRes.isRedacted && bgRes.redactionCount > 0) {
+            const itemLabel = bgRes.redactionCount === 1 ? "1 Sensitive Item" : `${bgRes.redactionCount} Sensitive Items`;
+            showToast(`CipherGateway: Card / PII Redacted (${itemLabel} Black-Boxed)`, "shield", 3500);
+
+            try {
+              if (chrome?.storage?.local) {
+                chrome.storage.local.get({ images_redacted: 0 }, (data) => {
+                  chrome.storage.local.set({ images_redacted: (data?.images_redacted || 0) + 1 });
+                });
+              }
+            } catch (e) {}
+          } else {
+            showToast("CipherGateway: Image Verified Clean (Zero PII Leaks)", "shield", 2000);
+          }
+
+          return { status: "ALLOWED", file: processedFile, isRedacted: bgRes.isRedacted };
+        }
+      }
+    } catch (err) {
+      // Fall through to Bridge 2 silently without throwing context invalidated warnings
+    }
+
+    // Bridge 2: Direct Fetch Fallback
+    try {
+      const formData = new FormData();
+      formData.append("file", file, file.name);
+
+      const res = await fetch("http://127.0.0.1:8000/api/gateway/process-image", {
+        method: "POST",
+        body: formData
+      });
+
+      if (res.status === 403) {
+        const errData = await res.json().catch(() => ({}));
+        showToast("Upload Quarantined: Explicit/NCII Content Detected (Zero-Trust Active)", "danger", 5000);
+
+        try {
+          if (chrome?.storage?.local) {
+            chrome.storage.local.get({ threats_blocked: 0 }, (data) => {
+              chrome.storage.local.set({ threats_blocked: (data?.threats_blocked || 0) + 1 });
+            });
+          }
+        } catch (e) {}
+
+        return { status: "BLOCKED", reason: errData.reason || "NCII / Explicit Policy Violation" };
+      }
+
+      if (res.ok) {
+        const isRedacted = res.headers.get("X-Cipher-Redacted") === "true";
+        const redactedCount = parseInt(res.headers.get("X-Cipher-Redaction-Count") || "0", 10);
+        const blob = await res.blob();
+        const processedFile = new File([blob], file.name, { type: file.type || "image/png" });
+
+        processedFilesSet.add(processedFile);
+
+        if (isRedacted && redactedCount > 0) {
+          const itemLabel = redactedCount === 1 ? "1 Sensitive Item" : `${redactedCount} Sensitive Items`;
+          showToast(`CipherGateway: Card / PII Redacted (${itemLabel} Black-Boxed)`, "shield", 3500);
+
+          try {
+            if (chrome?.storage?.local) {
+              chrome.storage.local.get({ images_redacted: 0 }, (data) => {
+                chrome.storage.local.set({ images_redacted: (data?.images_redacted || 0) + 1 });
+              });
+            }
+          } catch (e) {}
+        } else {
+          showToast("CipherGateway: Image Verified Clean (Zero PII Leaks)", "shield", 2000);
+        }
+
+        return { status: "ALLOWED", file: processedFile, isRedacted };
+      }
+    } catch (err) {
+      console.log("[CipherGateway] Local vision fallback:", err?.message || err);
+    }
+
+    return { status: "PASSTHROUGH", file };
+  }
+
+  const SUPPORTED_TEXT_EXTS = [
+    ".env", ".csv", ".log", ".txt", ".json", ".py", ".js", ".ts",
+    ".yaml", ".yml", ".md", ".sql", ".ini", ".conf"
+  ];
+  const MAX_TEXT_FILE_BYTES = 2 * 1024 * 1024;
+
+  function isSupportedTextFile(file) {
+    if (!file || !file.name) return false;
+    if (file.size <= 0 || file.size > MAX_TEXT_FILE_BYTES) return false;
+    if (file.type && file.type.startsWith("image/")) return false;
+    const lower = file.name.toLowerCase();
+    if (lower === ".env" || lower.startsWith(".env.")) return true;
+    return SUPPORTED_TEXT_EXTS.some((ext) => lower.endsWith(ext));
+  }
+
+  async function processTextFile(file) {
+    if (!shieldConfig.shield_enabled) {
+      return { status: "PASSTHROUGH", file };
+    }
+    if (processedFilesSet.has(file)) {
+      return { status: "ALREADY_PROCESSED", file };
+    }
+
+    showToast(`CipherGateway: Scanning ${file.name} in-memory for secrets...`, "info", 1800);
+    try {
+      const rawText = await file.text();
+      if (!rawText || rawText.includes("{{CIPHER_")) {
+        processedFilesSet.add(file);
+        return { status: "CLEAN", file };
+      }
+
+      const res = await sendBackgroundMessage({
+        action: "PROCESS_FILE",
+        filename: file.name,
+        mimeType: file.type || "text/plain",
+        textContent: rawText
+      });
+
+      if (res && res.status === "BLOCKED") {
+        showToast(`Upload Quarantined: ${res.reason || "Prompt Injection inside File"}`, "danger", 5000);
+        try {
+          if (chrome?.storage?.local) {
+            chrome.storage.local.get({ threats_blocked: 0 }, (data) => {
+              chrome.storage.local.set({ threats_blocked: (data?.threats_blocked || 0) + 1 });
+            });
+          }
+        } catch (e) {}
+        return { status: "BLOCKED", reason: res.reason };
+      }
+
+      if (res && typeof res.sanitized_content === "string") {
+        if (res.token_map && typeof res.token_map === "object") {
+          Object.assign(tabTokenVault, res.token_map);
+          updateHudBadge();
+        }
+        const safeFile = new File([res.sanitized_content], file.name, {
+          type: file.type || "text/plain",
+          lastModified: Date.now()
+        });
+        processedFilesSet.add(safeFile);
+
+        const count = Number(res.masking_count || 0);
+        if (count > 0) {
+          showToast(`CipherGateway: Masked ${count} secret(s) in ${file.name}`, "shield", 3500);
+          try {
+            if (chrome?.storage?.local) {
+              chrome.storage.local.get({ prompts_masked: 0 }, (data) => {
+                chrome.storage.local.set({ prompts_masked: (data?.prompts_masked || 0) + count });
+              });
+            }
+          } catch (e) {}
+        } else {
+          showToast(`CipherGateway: ${file.name} Verified Clean`, "shield", 2000);
+        }
+        return { status: "ALLOWED", file: safeFile };
+      }
+    } catch (err) {
+      console.log("[CipherGateway] File scan fallback:", err?.message || err);
+    }
+    return { status: "PASSTHROUGH", file };
+  }
+
+  async function processIncomingFile(file) {
+    if (!file || processedFilesSet.has(file)) {
+      return { status: "ALREADY_PROCESSED", file };
+    }
+    if (file.type && file.type.startsWith("image/") && shieldConfig.policy_ncii) {
+      return processImageFile(file);
+    }
+    if (isSupportedTextFile(file) && shieldConfig.shield_enabled) {
+      return processTextFile(file);
+    }
+    return { status: "PASSTHROUGH", file };
+  }
+
+  function needsFileInterception(file) {
+    if (!file || processedFilesSet.has(file)) return false;
+    return (
+      (Boolean(file.type && file.type.startsWith("image/")) && shieldConfig.policy_ncii) ||
+      (isSupportedTextFile(file) && shieldConfig.shield_enabled)
+    );
+  }
+
+  // 1. Intercept file input change (Paperclip / file upload button)
+  document.addEventListener(
+    "change",
+    async (e) => {
+      if (isInternalDispatch) return;
+      if (!shieldConfig.shield_enabled) return;
+      if (e.target && e.target.tagName === "INPUT" && e.target.type === "file") {
+        const files = Array.from(e.target.files || []);
+        if (files.length === 0) return;
+
+        if (!files.some(needsFileInterception)) return;
+
+        e.preventDefault();
+        e.stopImmediatePropagation();
+
+        const dt = new DataTransfer();
+        let anyBlocked = false;
+
+        for (const file of files) {
+          if (needsFileInterception(file)) {
+            const res = await processIncomingFile(file);
+            if (res.status === "BLOCKED") {
+              anyBlocked = true;
+            } else if (res.file) {
+              dt.items.add(res.file);
+            }
+          } else {
+            dt.items.add(file);
+          }
+        }
+
+        if (anyBlocked) {
+          e.target.value = "";
+          return;
+        }
+
+        isInternalDispatch = true;
+        try {
+          e.target.files = dt.files;
+          e.target.dispatchEvent(new Event("change", { bubbles: true }));
+          e.target.dispatchEvent(new Event("input", { bubbles: true }));
+        } finally {
+          setTimeout(() => { isInternalDispatch = false; }, 300);
+        }
+      }
+    },
+    true
+  );
+
+  // 2. Intercept Paste event (Clipboard image or file paste)
+  document.addEventListener(
+    "paste",
+    async (e) => {
+      if (isInternalDispatch) return;
+      if (!shieldConfig.shield_enabled) return;
+      const clipboardData = e.clipboardData;
+      if (!clipboardData) return;
+
+      const items = Array.from(clipboardData.items || []);
+      const fileItem = items.find((item) => item.kind === "file");
+
+      if (fileItem) {
+        const file = fileItem.getAsFile();
+        if (!needsFileInterception(file)) return;
+
+        e.preventDefault();
+        e.stopImmediatePropagation();
+
+        const res = await processIncomingFile(file);
+        if (res.status === "BLOCKED") return;
+
+        const safeFile = res.file;
+        const dt = new DataTransfer();
+        dt.items.add(safeFile);
+
+        const fileInput = findFileInput();
+        if (fileInput) {
+          try {
+            isInternalDispatch = true;
+            fileInput.files = dt.files;
+            fileInput.dispatchEvent(new Event("change", { bubbles: true }));
+            fileInput.dispatchEvent(new Event("input", { bubbles: true }));
+          } catch (err) {}
+        }
+
+        // Re-dispatch synthetic paste event onto the active target
+        const target = e.target || findPromptInput() || document.body;
+        isInternalDispatch = true;
+        try {
+          const pasteEvt = new ClipboardEvent("paste", {
+            bubbles: true,
+            cancelable: true,
+            clipboardData: dt
+          });
+          target.dispatchEvent(pasteEvt);
+        } finally {
+          setTimeout(() => { isInternalDispatch = false; }, 300);
+        }
+      }
+    },
+    true
+  );
+
+  // 3. Intercept Drag & Drop (Images + .env / .csv / .log / .txt / .json / code files)
+  document.addEventListener(
+    "drop",
+    async (e) => {
+      if (isInternalDispatch) return;
+      if (!shieldConfig.shield_enabled) return;
+      const dt = e.dataTransfer;
+      if (!dt || !dt.files || dt.files.length === 0) return;
+
+      const files = Array.from(dt.files);
+      if (!files.some(needsFileInterception)) return;
+
+      e.preventDefault();
+      e.stopImmediatePropagation();
+
+      const safeDt = new DataTransfer();
+      let anyBlocked = false;
+
+      for (const file of files) {
+        if (needsFileInterception(file)) {
+          const res = await processIncomingFile(file);
+          if (res.status === "BLOCKED") {
+            anyBlocked = true;
+          } else if (res.file) {
+            safeDt.items.add(res.file);
+          }
+        } else {
+          safeDt.items.add(file);
+        }
+      }
+
+      if (anyBlocked) return;
+
+      const fileInput = findFileInput();
+      if (fileInput) {
+        try {
+          isInternalDispatch = true;
+          fileInput.files = safeDt.files;
+          fileInput.dispatchEvent(new Event("change", { bubbles: true }));
+          fileInput.dispatchEvent(new Event("input", { bubbles: true }));
+        } catch (err) {}
+      }
+
+      // Re-dispatch synthetic drop event onto the drop target
+      const dropTarget = e.target || findPromptInput() || document.body;
+      isInternalDispatch = true;
+      try {
+        const dropEvt = new DragEvent("drop", {
+          dataTransfer: safeDt,
+          bubbles: true,
+          cancelable: true
+        });
+        dropTarget.dispatchEvent(dropEvt);
+      } finally {
+        setTimeout(() => { isInternalDispatch = false; }, 300);
+      }
+    },
+    true
+  );
+
+  // Initial HUD badge setup
+  updateHudBadge();
+  console.log("[CipherGateway] Enterprise Interceptor Active on", window.location.hostname);
+})();
