@@ -140,10 +140,8 @@ class MainActivity : AppCompatActivity() {
             binding.panelWiretap.visibility = if (index == 2) View.VISIBLE else View.GONE
             binding.panelBenchmark.visibility = if (index == 3) View.VISIBLE else View.GONE
 
-            val emerald = ContextCompat.getColor(this, R.color.cipher_emerald)
-            val surface = ContextCompat.getColor(this, R.color.cipher_surface)
-            val darkText = ContextCompat.getColor(this, R.color.cipher_bg)
-            val lightText = ContextCompat.getColor(this, R.color.cipher_text)
+            val emeraldBright = ContextCompat.getColor(this, R.color.cipher_emerald_bright)
+            val mutedText = ContextCompat.getColor(this, R.color.cipher_muted)
 
             val btns = listOf(
                 binding.tabBtnGuard,
@@ -152,10 +150,13 @@ class MainActivity : AppCompatActivity() {
                 binding.tabBtnBenchmark
             )
             btns.forEachIndexed { idx, btn ->
-                btn.backgroundTintList = android.content.res.ColorStateList.valueOf(
-                    if (idx == index) emerald else surface
-                )
-                btn.setTextColor(if (idx == index) darkText else lightText)
+                if (idx == index) {
+                    btn.setBackgroundResource(R.drawable.shape_nav_active)
+                    btn.setTextColor(emeraldBright)
+                } else {
+                    btn.background = null
+                    btn.setTextColor(mutedText)
+                }
             }
             if (index == 2) refreshKpisAndWiretap()
         }
@@ -521,6 +522,8 @@ class MainActivity : AppCompatActivity() {
                 val sum = withContext(Dispatchers.Default) {
                     OnDeviceBenchmark.runTextBenchmark()
                 }
+                binding.benchPrecision.text = "${sum.precision}% / ${sum.recall}%"
+                binding.benchLatency.text = "${sum.p50Ms} ms"
                 binding.tvBenchmarkOutput.text = buildString {
                     append("=== CipherGateway Android Benchmark ===\n")
                     append("Cases Evaluated      : ${sum.totalCases}\n")
@@ -578,23 +581,35 @@ class MainActivity : AppCompatActivity() {
     private fun refreshStatusCards() {
         val accActive = isAccessibilityEnabled()
         val hudPerm = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this)
-        binding.tvAccessibilityStatus.text =
-            "AI Sentinel: ${if (accActive) "ACTIVE (Guarding AI Apps)" else "INACTIVE — Tap Enable"}  ·  Float HUD Perm: ${if (hudPerm) "GRANTED" else "NEEDED"}"
+        if (accActive) {
+            binding.tvHeroBadge.text = "● SHIELD ACTIVE"
+            binding.tvHeroBadge.setTextColor(ContextCompat.getColor(this, R.color.cipher_emerald_bright))
+            binding.btnEnableAccessibility.text = "Sentinel Active ✓"
+            binding.tvAccessibilityStatus.text =
+                "Guarding ChatGPT, Gemini, Claude, Grok & Perplexity in RAM."
+        } else {
+            binding.tvHeroBadge.text = "● SETUP NEEDED"
+            binding.tvHeroBadge.setTextColor(ContextCompat.getColor(this, R.color.cipher_warn))
+            binding.btnEnableAccessibility.text = "Enable AI Sentinel"
+            binding.tvAccessibilityStatus.text =
+                "Tap Enable AI Sentinel to protect ChatGPT, Gemini, Claude & browsers."
+        }
+        binding.btnShowHud.text = if (hudPerm) "Show Float HUD" else "Grant HUD Perm"
 
         val apps = TargetAiApps.findInstalledTargetApps(this)
-        val installedNames = apps.filter { it.second }.map { "[GUARDED] ${it.first.displayName}" }
-        val notInstalled = apps.filter { !it.second }.take(6).map { "[READY] ${it.first.displayName}" }
+        val installedNames = apps.filter { it.second }.map { "● ${it.first.displayName}" }
+        val notInstalled = apps.filter { !it.second }.take(6).map { "○ ${it.first.displayName}" }
         binding.tvInstalledAiApps.text =
-            (installedNames + notInstalled).joinToString("  ·  ") +
-                "\nActive App: ${FloatingHudService.activeAiAppLabel}"
+            (installedNames + notInstalled).joinToString("   ") +
+                "\nActive Target: ${FloatingHudService.activeAiAppLabel}"
         updateProxyEndpointLabel()
     }
 
     private fun refreshKpisAndWiretap() {
         val hub = TelemetryHub.instance
-        binding.kpiShielded.text = "MASKED: ${hub.totalLeaksPrevented}"
-        binding.kpiBlocked.text = "BLOCKED: ${hub.totalInjectionsBlocked}"
-        binding.kpiVaultTokens.text = "RAM TOKENS: ${VaultManager.instance.getActiveTokenCount()}"
+        binding.kpiShielded.text = "${hub.totalLeaksPrevented}"
+        binding.kpiBlocked.text = "${hub.totalInjectionsBlocked}"
+        binding.kpiVaultTokens.text = "${VaultManager.instance.getActiveTokenCount()}"
 
         val chain = hub.getAuditSnapshot()
         val valid = hub.verifyChain()

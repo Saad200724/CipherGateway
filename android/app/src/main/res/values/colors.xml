@@ -1,13 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="cipher_bg">#051F20</color>
-    <color name="cipher_surface">#0B2B26</color>
-    <color name="cipher_surface_alt">#163832</color>
-    <color name="cipher_border">#235347</color>
+    <color name="cipher_bg">#060B10</color>
+    <color name="cipher_surface">#0D151C</color>
+    <color name="cipher_surface_alt">#131F2A</color>
+    <color name="cipher_border">#1C2D3B</color>
+    <color name="cipher_border_bright">#23453E</color>
     <color name="cipher_emerald">#10B981</color>
     <color name="cipher_emerald_bright">#34D399</color>
-    <color name="cipher_text">#ECFDF5</color>
-    <color name="cipher_muted">#8EB69B</color>
+    <color name="cipher_emerald_tint">#102A24</color>
+    <color name="cipher_text">#F8FAFC</color>
+    <color name="cipher_muted">#94A3B8</color>
+    <color name="cipher_dim">#64748B</color>
     <color name="cipher_danger">#F43F5E</color>
+    <color name="cipher_danger_tint">#281219</color>
     <color name="cipher_warn">#F59E0B</color>
 </resources>

@@ -6,7 +6,7 @@
         <item name="colorOnPrimary">@color/cipher_bg</item>
         <item name="colorSecondary">@color/cipher_emerald_bright</item>
         <item name="android:statusBarColor">@color/cipher_bg</item>
-        <item name="android:navigationBarColor">@color/cipher_bg</item>
+        <item name="android:navigationBarColor">@color/cipher_surface</item>
         <item name="android:windowBackground">@color/cipher_bg</item>
         <item name="android:textColor">@color/cipher_text</item>
     </style>
