@@ -11,9 +11,11 @@ import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.os.FileObserver
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
+import android.util.Log
 import androidx.core.content.ContextCompat
 import com.ciphergateway.shield.core.TelemetryHub
 import com.ciphergateway.shield.vision.VisionRedactor
@@ -22,16 +24,19 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.File
 import java.io.FileOutputStream
 import java.util.Collections
 
 /**
  * Automatic Zero-Effort Image & Screenshot Guard:
- * Watches MediaStore for newly captured screenshots or saved card/.env images in the background.
- * When secrets/cards are detected, automatically black-boxes them in-place (with All Files Access)
- * or saves a clean copy at the top of Recent Photos before ChatGPT/Gemini/Chrome can upload them.
+ * Watches both MediaStore and key user directories (Pictures, Screenshots, Download)
+ * so newly captured screenshots or downloaded card/.env photos are automatically
+ * black-boxed in-place before ChatGPT, Gemini, Claude, or Chrome can upload them.
  */
 class AutoImageSentinel(
     private val context: Context,
@@ -40,8 +45,17 @@ class AutoImageSentinel(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val processedKeys = Collections.synchronizedSet(HashSet<String>())
     private var observer: ContentObserver? = null
+    private val fileObservers = mutableListOf<FileObserver>()
     private var started = false
-    private var scanJob: Job? = null
+    private val scanMutex = Mutex()
+    private var pollJob: Job? = null
+
+    private fun watchedDirs(): List<File> = listOf(
+        Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),
+        File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "Screenshots"),
+        File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM), "Screenshots"),
+        Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+    )
 
     fun hasFullFileAccess(): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -55,10 +69,13 @@ class AutoImageSentinel(
     fun start() {
         if (started) return
         started = true
+        Log.i(TAG, "AutoImageSentinel started (fullFileAccess=${hasFullFileAccess()})")
+
         val obs = object : ContentObserver(Handler(Looper.getMainLooper())) {
             override fun onChange(selfChange: Boolean, uri: Uri?) {
                 if (!prefs.shieldEnabled || !prefs.autoImageGuard) return
-                scheduleRecentScan()
+                Log.i(TAG, "MediaStore onChange uri=$uri")
+                scheduleRecentScan(null)
             }
         }
         observer = obs
@@ -68,13 +85,47 @@ class AutoImageSentinel(
                 true,
                 obs
             )
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
+            Log.w(TAG, "Failed to register MediaStore observer: ${t.message}")
+        }
+
+        for (dir in watchedDirs()) {
+            if (!dir.exists() || !dir.isDirectory) continue
+            try {
+                @Suppress("DEPRECATION")
+                val fo = object : FileObserver(dir.absolutePath, CLOSE_WRITE or MOVED_TO) {
+                    override fun onEvent(event: Int, relPath: String?) {
+                        if (relPath == null || !prefs.shieldEnabled || !prefs.autoImageGuard) return
+                        if (!isImageName(relPath)) return
+                        val full = File(dir, relPath).absolutePath
+                        Log.i(TAG, "FileObserver event=$event path=$full")
+                        scheduleRecentScan(full)
+                    }
+                }
+                fo.startWatching()
+                fileObservers.add(fo)
+            } catch (t: Throwable) {
+                Log.w(TAG, "FileObserver failed for ${dir.absolutePath}: ${t.message}")
+            }
+        }
+
+        pollJob?.cancel()
+        pollJob = scope.launch {
+            while (isActive && started) {
+                if (prefs.shieldEnabled && prefs.autoImageGuard) {
+                    scanMutex.withLock {
+                        scanLatestMediaImages()
+                        scanNewestDirectoryFiles()
+                    }
+                }
+                delay(2500L)
+            }
         }
     }
 
     fun stop() {
         started = false
-        scanJob?.cancel()
+        pollJob?.cancel()
         observer?.let {
             try {
                 context.contentResolver.unregisterContentObserver(it)
@@ -82,35 +133,43 @@ class AutoImageSentinel(
             }
         }
         observer = null
+        for (fo in fileObservers) {
+            try {
+                fo.stopWatching()
+            } catch (_: Throwable) {
+            }
+        }
+        fileObservers.clear()
     }
 
-    private fun scheduleRecentScan() {
-        scanJob?.cancel()
-        scanJob = scope.launch {
-            delay(650L)
-            scanLatestMediaImages()
+    private fun scheduleRecentScan(directPath: String?) {
+        scope.launch {
+            delay(350L)
+            scanMutex.withLock {
+                if (directPath != null) {
+                    processSingleFile(-1L, directPath, File(directPath).name)
+                }
+                scanLatestMediaImages()
+                scanNewestDirectoryFiles()
+            }
         }
     }
 
     @Suppress("DEPRECATION")
-    private fun scanLatestMediaImages() {
-        val nowSec = System.currentTimeMillis() / 1000L
+    private suspend fun scanLatestMediaImages() {
         val projection = arrayOf(
             MediaStore.Images.Media._ID,
             MediaStore.Images.Media.DATA,
             MediaStore.Images.Media.DISPLAY_NAME
         )
-        val selection = "${MediaStore.Images.Media.DATE_ADDED} >= ?"
-        val args = arrayOf((nowSec - 25L).toString())
-
         val candidates = mutableListOf<Triple<Long, String, String>>()
         try {
             context.contentResolver.query(
                 MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
                 projection,
-                selection,
-                args,
-                "${MediaStore.Images.Media.DATE_ADDED} DESC"
+                null,
+                null,
+                "${MediaStore.Images.Media.DATE_MODIFIED} DESC"
             )?.use { cursor ->
                 val idCol = cursor.getColumnIndex(MediaStore.Images.Media._ID)
                 val dataCol = cursor.getColumnIndex(MediaStore.Images.Media.DATA)
@@ -126,49 +185,76 @@ class AutoImageSentinel(
                     }
                 }
             }
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
+            Log.w(TAG, "MediaStore query error: ${t.message}")
             return
         }
 
         for ((mediaId, path, name) in candidates) {
-            if (name.startsWith("CipherSafe_", ignoreCase = true) || path.contains("CipherGateway_Safe")) continue
-            val file = File(path)
-            if (!file.exists() || !file.isFile || file.length() <= 0L) continue
-            val key = "$path:${file.length()}"
-            if (!processedKeys.add(key)) continue
+            processSingleFile(mediaId, path, name)
+        }
+    }
 
-            val bmp = decodeBoundedBitmap(file) ?: continue
-            try {
-                val result = kotlinx.coroutines.runBlocking {
-                    VisionRedactor.redactBitmapInMemory(bmp, name)
-                }
-                if (result.isRedacted) {
-                    val format = if (path.endsWith(".jpg", true) || path.endsWith(".jpeg", true)) {
-                        Bitmap.CompressFormat.JPEG
-                    } else {
-                        Bitmap.CompressFormat.PNG
-                    }
-                    if (file.canWrite()) {
-                        FileOutputStream(file).use { out ->
-                            result.redactedBitmap.compress(format, 95, out)
-                        }
-                        processedKeys.add("$path:${file.length()}")
-                        MediaScannerConnection.scanFile(context, arrayOf(path), null, null)
-                        TelemetryHub.instance.recordWiretap(
-                            "AUTO_IMAGE_SENTINEL ($name)",
-                            "[IN-PLACE REDACTED] ${result.redactionCount} regions black-boxed before any app could upload",
-                            result.redactionCount
-                        )
-                        FloatingHudService.flashStatus("Auto-Redacted Card ($name)", isAlert = false)
-                    } else if (mediaId >= 0L) {
-                        saveSafeCopyToGallery(result.redactedBitmap, name)
-                        FloatingHudService.flashStatus("Safe Copy Saved (Grant All Files for In-Place)", isAlert = true)
-                    }
-                }
-            } catch (_: Throwable) {
-            } finally {
-                bmp.recycle()
+    private suspend fun scanNewestDirectoryFiles() {
+        for (dir in watchedDirs()) {
+            if (!dir.exists() || !dir.isDirectory) continue
+            val recent = dir.listFiles()
+                ?.asSequence()
+                ?.filter { it.isFile && !it.name.startsWith(".") && isImageName(it.name) }
+                ?.sortedByDescending { it.lastModified() }
+                ?.take(2)
+                ?.toList()
+                ?: continue
+            for (file in recent) {
+                processSingleFile(-1L, file.absolutePath, file.name)
             }
+        }
+    }
+
+    private fun isImageName(name: String): Boolean {
+        val lower = name.lowercase()
+        return lower.endsWith(".png") || lower.endsWith(".jpg") || lower.endsWith(".jpeg") || lower.endsWith(".webp")
+    }
+
+    private suspend fun processSingleFile(mediaId: Long, path: String, name: String) {
+        if (name.startsWith("CipherSafe_", ignoreCase = true) || path.contains("CipherGateway_Safe")) return
+        val file = File(path)
+        if (!file.exists() || !file.isFile || file.length() <= 0L) return
+        val key = "$path:${file.length()}"
+        if (!processedKeys.add(key)) return
+
+        Log.i(TAG, "Scanning image: $path (${file.length()} bytes)")
+        val bmp = decodeBoundedBitmap(file) ?: return
+        try {
+            val result = VisionRedactor.redactBitmapInMemory(bmp, name)
+            Log.i(TAG, "Scan done for $name: isRedacted=${result.isRedacted} count=${result.redactionCount}")
+            if (result.isRedacted) {
+                val format = if (path.endsWith(".jpg", true) || path.endsWith(".jpeg", true)) {
+                    Bitmap.CompressFormat.JPEG
+                } else {
+                    Bitmap.CompressFormat.PNG
+                }
+                if (file.canWrite()) {
+                    FileOutputStream(file).use { out ->
+                        result.redactedBitmap.compress(format, 95, out)
+                    }
+                    processedKeys.add("$path:${file.length()}")
+                    MediaScannerConnection.scanFile(context, arrayOf(path), null, null)
+                    TelemetryHub.instance.recordWiretap(
+                        "AUTO_IMAGE_SENTINEL ($name)",
+                        "[IN-PLACE REDACTED] ${result.redactionCount} regions black-boxed before any app could upload",
+                        result.redactionCount
+                    )
+                    FloatingHudService.flashStatus("Auto-Redacted Card ($name)", isAlert = false)
+                } else if (mediaId >= 0L) {
+                    saveSafeCopyToGallery(result.redactedBitmap, name)
+                    FloatingHudService.flashStatus("Safe Copy Saved (Grant All Files)", isAlert = true)
+                }
+            }
+        } catch (t: Throwable) {
+            Log.e(TAG, "Error redacting $path: ${t.message}")
+        } finally {
+            bmp.recycle()
         }
     }
 
@@ -201,5 +287,9 @@ class AutoImageSentinel(
             }
         } catch (_: Throwable) {
         }
+    }
+
+    companion object {
+        private const val TAG = "CipherAutoImage"
     }
 }

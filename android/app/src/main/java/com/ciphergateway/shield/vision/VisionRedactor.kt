@@ -44,7 +44,8 @@ object VisionRedactor {
     private val EXP_DATE = Regex("^(0[1-9]|1[0-2])/(2\\d|20\\d{2}|[01]\\d)$")
     private val CARD_STOP_WORDS = setOf(
         "VISA", "MASTERCARD", "PLATINUM", "TITANIUM", "DEBIT", "CREDIT",
-        "VALID", "THRU", "EXPIRES", "BANK", "COMMUNITY", "CORPORATE", "CARD"
+        "VALID", "THRU", "EXPIRES", "EXPIRY", "END", "BANK", "COMMUNITY",
+        "CORPORATE", "CARD", "BOBCARD", "RUPAY", "AMEX"
     )
 
     private val blackPaint = Paint().apply {
@@ -101,6 +102,7 @@ object VisionRedactor {
         val lowerFull = fullText.lowercase(Locale.US)
         val isCardScene = listOf(
             "visa", "mastercard", "rupay", "amex", "valid thru", "valid",
+            "expires", "expiry", "corporate", "card",
             "credit", "debit", "cardholder", "platinum", "titanium", "cvv", "cvc"
         ).any { lowerFull.contains(it) }
 
@@ -163,7 +165,12 @@ object VisionRedactor {
                         val chunk = elements.subList(i, j)
                         if (!chunk.all { NUMERIC_TOK.matches(it.text) }) continue
                         val joinedDigits = NON_DIGIT.replace(chunk.joinToString("") { it.text }, "")
+                        val isFourByFourPan = chunk.size == 4 && chunk.all {
+                            val t = it.text.trim()
+                            t.length == 4 && t.all(Char::isDigit)
+                        }
                         if ((joinedDigits.length in 15..16 && (Validators.verifyLuhn(joinedDigits) || joinedDigits.firstOrNull() in listOf('3', '4', '5', '6'))) ||
+                            isFourByFourPan ||
                             (isCardScene && chunk.size <= 4 && joinedDigits.length in 15..18)
                         ) {
                             chunk.forEach { el ->
