@@ -6,6 +6,9 @@ venv/
 *.py[cod]
 *.egg-info/
 .pytest_cache/
+build/
+*.spec
+*.exe
 
 # Android / Gradle
 android/.gradle/

@@ -1,5 +1,6 @@
 import os
 import io
+import sys
 import time
 import base64
 from typing import Optional
@@ -19,7 +20,8 @@ from core.vault import vault_instance
 from clipboard_guard import clipboard_guard
 from engine_vision import process_image_in_memory
 
-STATIC_DIR = os.path.join(os.path.dirname(__file__), "static")
+BASE_DIR = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+STATIC_DIR = os.path.join(BASE_DIR, "static")
 INDEX_HTML = os.path.join(STATIC_DIR, "index.html")
 
 app = FastAPI(
