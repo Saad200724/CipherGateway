@@ -34,4 +34,8 @@ class ShieldPreferences(context: Context) {
     var proxyLanBind: Boolean
         get() = prefs.getBoolean("proxy_lan_bind", false)
         set(v) = prefs.edit().putBoolean("proxy_lan_bind", v).apply()
+
+    var autoImageGuard: Boolean
+        get() = prefs.getBoolean("auto_image_guard", true)
+        set(v) = prefs.edit().putBoolean("auto_image_guard", v).apply()
 }

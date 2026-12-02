@@ -49,6 +49,7 @@ class FloatingHudService : Service() {
     private var peekView: LinearLayout? = null
 
     private var clipboardManager: ClipboardManager? = null
+    private var autoImageSentinel: AutoImageSentinel? = null
     private var lastClipboardSet: String = ""
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -94,6 +95,9 @@ class FloatingHudService : Service() {
 
         clipboardManager = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
         clipboardManager?.addPrimaryClipChangedListener(clipListener)
+        autoImageSentinel = AutoImageSentinel(this, prefs).also {
+            if (prefs.autoImageGuard) it.start()
+        }
         TelemetryHub.instance.addListener(telemetryRefresh)
 
         syncProxyState()
@@ -106,6 +110,7 @@ class FloatingHudService : Service() {
         when (intent?.action) {
             ACTION_SYNC_CONFIG -> {
                 syncProxyState()
+                if (prefs.autoImageGuard) autoImageSentinel?.start() else autoImageSentinel?.stop()
                 if (canDrawOverlaysCompat() && hudContainer == null) {
                     attachFloatingHud()
                 }
@@ -125,6 +130,7 @@ class FloatingHudService : Service() {
 
     override fun onDestroy() {
         TelemetryHub.instance.removeListener(telemetryRefresh)
+        autoImageSentinel?.stop()
         try {
             clipboardManager?.removePrimaryClipChangedListener(clipListener)
         } catch (_: Throwable) {

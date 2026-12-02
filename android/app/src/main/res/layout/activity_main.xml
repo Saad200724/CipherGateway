@@ -323,6 +323,29 @@
                         android:textSize="13sp" />
 
                     <androidx.appcompat.widget.SwitchCompat
+                        android:id="@+id/swAutoImageGuard"
+                        android:layout_width="match_parent"
+                        android:layout_height="44dp"
+                        android:text="Auto-Redact New Screenshots &amp; Card Photos"
+                        android:textColor="@color/cipher_text"
+                        android:textSize="13sp" />
+
+                    <TextView
+                        android:id="@+id/btnGrantStorageGuard"
+                        android:layout_width="match_parent"
+                        android:layout_height="38dp"
+                        android:layout_marginTop="4dp"
+                        android:layout_marginBottom="6dp"
+                        android:background="@drawable/shape_btn_secondary"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:text="Grant Auto-Photo Storage Access"
+                        android:textColor="@color/cipher_emerald_bright"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <androidx.appcompat.widget.SwitchCompat
                         android:id="@+id/swGuardAllApps"
                         android:layout_width="match_parent"
                         android:layout_height="44dp"

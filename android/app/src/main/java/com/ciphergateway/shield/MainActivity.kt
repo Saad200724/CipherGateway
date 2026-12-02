@@ -9,6 +9,7 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.provider.Settings
 import android.text.TextUtils
 import android.view.View
@@ -72,6 +73,12 @@ class MainActivity : AppCompatActivity() {
     private val notifPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) {
             startOrSyncSentinelService(FloatingHudService.ACTION_SYNC_CONFIG)
+        }
+
+    private val storagePermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+            startOrSyncSentinelService(FloatingHudService.ACTION_SYNC_CONFIG)
+            refreshStatusCards()
         }
 
     private val telemetryObserver = {
@@ -210,6 +217,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         binding.swMasterShield.isChecked = prefs.shieldEnabled
+        binding.swAutoImageGuard.isChecked = prefs.autoImageGuard
         binding.swGuardAllApps.isChecked = prefs.guardAllApps
         binding.swClipboardGuard.isChecked = prefs.clipboardGuardEnabled
         binding.swLocalProxy.isChecked = prefs.proxyEnabled
@@ -218,6 +226,13 @@ class MainActivity : AppCompatActivity() {
         binding.swMasterShield.setOnCheckedChangeListener { _, checked ->
             prefs.shieldEnabled = checked
             startOrSyncSentinelService(FloatingHudService.ACTION_SYNC_CONFIG)
+        }
+        binding.swAutoImageGuard.setOnCheckedChangeListener { _, checked ->
+            prefs.autoImageGuard = checked
+            startOrSyncSentinelService(FloatingHudService.ACTION_SYNC_CONFIG)
+        }
+        binding.btnGrantStorageGuard.setOnClickListener {
+            requestAutoImagePermissions()
         }
         binding.swGuardAllApps.setOnCheckedChangeListener { _, checked ->
             prefs.guardAllApps = checked
@@ -557,6 +572,39 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun requestAutoImagePermissions() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_MEDIA_IMAGES)
+                != PackageManager.PERMISSION_GRANTED
+            ) {
+                storagePermissionLauncher.launch(arrayOf(Manifest.permission.READ_MEDIA_IMAGES))
+                return
+            }
+        } else if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                != PackageManager.PERMISSION_GRANTED
+            ) {
+                storagePermissionLauncher.launch(
+                    arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                )
+                return
+            }
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !Environment.isExternalStorageManager()) {
+            try {
+                val i = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION).apply {
+                    data = Uri.parse("package:$packageName")
+                }
+                startActivity(i)
+                Toast.makeText(this, "Enable 'Allow access to manage all files' for automatic in-place card redaction", Toast.LENGTH_LONG).show()
+            } catch (_: Throwable) {
+                startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+            }
+        } else {
+            Toast.makeText(this, "Auto-Photo Guard is active!", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private fun isAccessibilityEnabled(): Boolean {
         val expected = ComponentName(this, CipherAccessibilityService::class.java).flattenToString()
         val enabled = Settings.Secure.getInt(contentResolver, Settings.Secure.ACCESSIBILITY_ENABLED, 0)
@@ -607,6 +655,18 @@ class MainActivity : AppCompatActivity() {
                 "Tap Enable AI Sentinel to protect ChatGPT, Gemini, Claude & browsers."
         }
         binding.btnShowHud.text = if (hudPerm) "Show Float HUD" else "Grant HUD Perm"
+
+        val fullStorageOk = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Environment.isExternalStorageManager()
+        } else {
+            ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
+                PackageManager.PERMISSION_GRANTED
+        }
+        binding.btnGrantStorageGuard.text = if (fullStorageOk) {
+            "Auto-Photo Guard: ACTIVE (In-Place Redact) ✓"
+        } else {
+            "Grant Auto-Photo Storage Access"
+        }
 
         val apps = TargetAiApps.findInstalledTargetApps(this)
         val installedNames = apps.filter { it.second }.map { "● ${it.first.displayName}" }
