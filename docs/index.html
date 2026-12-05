@@ -4,6 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>CipherGateway Shield // Zero-Trust AI Privacy Firewall</title>
+  <link rel="icon" href="favicon.ico" />
+  <link rel="icon" type="image/png" href="logo.png" />
+  <link rel="apple-touch-icon" href="logo.png" />
   <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
@@ -198,7 +201,10 @@
         </div>
         <button class="danger" onclick="panicWipeRam()">WIPE RAM VAULT</button>
       </div>
-      <h1>CipherGateway Shield</h1>
+      <div style="display:flex;align-items:center;gap:12px;margin:4px 0 6px;">
+        <img src="logo.png" alt="CipherGateway Logo" style="width:42px;height:42px;border-radius:10px;flex-shrink:0;" />
+        <h1 style="margin:0;">CipherGateway Shield</h1>
+      </div>
       <p class="sub">
         Production Zero-Trust AI Firewall ("HTTPS for AI"). Sanitizes prompts in RAM before sending to Gemini, OpenAI, Groq, or ChatGPT, strips EXIF GPS &amp; QR/PAN leaks from real uploaded photos/screenshots, and redacts PDFs &amp; .env files locally.
       </p>

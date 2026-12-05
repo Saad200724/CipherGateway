@@ -72,6 +72,15 @@ TEXT_DIM = "#64748B"
 
 
 def _build_shield_image(size: int = 64) -> Image.Image:
+    for candidate in (
+        os.path.join(BASE_DIR, "static", "logo.png"),
+        os.path.join(BASE_DIR, "ciphergateway.ico"),
+    ):
+        if os.path.exists(candidate):
+            try:
+                return Image.open(candidate).convert("RGBA").resize((size, size), Image.Resampling.LANCZOS)
+            except Exception:
+                pass
     img = Image.new("RGBA", (size, size), (6, 11, 16, 0))
     draw = ImageDraw.Draw(img)
     s = size
@@ -261,12 +270,19 @@ class CipherDesktopApp(ctk.CTk):
 
         brand_box = ctk.CTkFrame(self.sidebar, fg_color="transparent")
         brand_box.pack(fill="x", padx=18, pady=(20, 16))
+        brand_row = ctk.CTkFrame(brand_box, fg_color="transparent")
+        brand_row.pack(fill="x")
+        try:
+            self._brand_ctk_img = ctk.CTkImage(light_image=_build_shield_image(64), dark_image=_build_shield_image(64), size=(32, 32))
+            ctk.CTkLabel(brand_row, image=self._brand_ctk_img, text="").pack(side="left", padx=(0, 8))
+        except Exception:
+            pass
         ctk.CTkLabel(
-            brand_box, text="CipherGateway", text_color=TEXT_MAIN, font=("Segoe UI", 20, "bold"), anchor="w"
-        ).pack(fill="x")
+            brand_row, text="CipherGateway", text_color=TEXT_MAIN, font=("Segoe UI", 19, "bold"), anchor="w"
+        ).pack(side="left", fill="x")
         ctk.CTkLabel(
             brand_box, text="WINDOWS DESKTOP FIREWALL", text_color=EMERALD_BRIGHT, font=("Consolas", 10, "bold"), anchor="w"
-        ).pack(fill="x")
+        ).pack(fill="x", pady=(4, 0))
 
         self.nav_buttons = {}
         for key, label in [
