@@ -90,6 +90,7 @@ class FloatingHudService : Service() {
         super.onCreate()
         instance = this
         prefs = ShieldPreferences(this)
+        WarRoomSyncClient.targetHost = prefs.warRoomHost
         ensureNotificationChannel()
         startForeground(NOTIF_ID, buildNotification())
 
@@ -109,6 +110,7 @@ class FloatingHudService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_SYNC_CONFIG -> {
+                WarRoomSyncClient.targetHost = prefs.warRoomHost
                 syncProxyState()
                 if (prefs.autoImageGuard) autoImageSentinel?.start() else autoImageSentinel?.stop()
                 if (canDrawOverlaysCompat() && hudContainer == null) {

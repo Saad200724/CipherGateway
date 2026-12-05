@@ -10,6 +10,7 @@ object CipherDetector {
 
         val candidates = mutableListOf<DetectedThreat>()
         candidates.addAll(RegexRules.scanRegexEntities(text))
+        candidates.addAll(BanglaDlp.scanBanglaEntities(text))
         candidates.addAll(ContextNlp.scanContextualNlpEntities(text))
 
         val entropyMatches = ShannonEntropy.scanHighEntropyTokens(text, entropyThreshold = 4.3)

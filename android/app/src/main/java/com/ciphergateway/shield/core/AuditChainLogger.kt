@@ -148,6 +148,11 @@ class AuditChainLogger {
         if (wiretapLog.size > 40) {
             wiretapLog.removeAt(0)
         }
+        com.ciphergateway.shield.service.WarRoomSyncClient.pushWiretapAsync(
+            channel = channel,
+            sanitizedPayload = sanitizedPayload,
+            maskCount = maskCount
+        )
         notifyListeners()
         return entry
     }

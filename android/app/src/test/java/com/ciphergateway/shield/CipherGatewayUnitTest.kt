@@ -1,8 +1,11 @@
 package com.ciphergateway.shield
 
+import com.ciphergateway.shield.core.BanglaDlp
+import com.ciphergateway.shield.core.CipherDetector
 import com.ciphergateway.shield.core.OnDeviceBenchmark
 import com.ciphergateway.shield.core.TelemetryHub
 import com.ciphergateway.shield.core.VaultManager
+import com.ciphergateway.shield.core.Validators
 import com.ciphergateway.shield.service.LocalProxyServer
 import org.json.JSONArray
 import org.json.JSONObject
@@ -16,11 +19,11 @@ import java.net.URL
 class CipherGatewayUnitTest {
 
     @Test
-    fun benchmark68CasesPassesWith100PercentAccuracyAndZeroCleanFpr() {
+    fun benchmark78CasesPassesWith100PercentAccuracyAndZeroCleanFpr() {
         val summary = OnDeviceBenchmark.runTextBenchmark()
         assertEquals("Failures: ${summary.failures}", emptyList<String>(), summary.failures)
-        assertEquals(68, summary.totalCases)
-        assertEquals(53, summary.tp)
+        assertEquals(78, summary.totalCases)
+        assertEquals(59, summary.tp)
         assertEquals(0, summary.fp)
         assertEquals(0, summary.fn)
         assertEquals(100.0, summary.precision, 0.01)
@@ -29,8 +32,31 @@ class CipherGatewayUnitTest {
         assertEquals(0.0, summary.cleanFpr, 0.01)
         assertEquals(100.0, summary.injectionRecall, 0.01)
         assertEquals(0, summary.injectionFp)
-        assertEquals(48, summary.vaultRoundtripPass)
-        assertEquals(48, summary.vaultRoundtripTotal)
+        assertEquals(54, summary.vaultRoundtripPass)
+        assertEquals(54, summary.vaultRoundtripTotal)
+    }
+
+    @Test
+    fun ghostTwinSyntheticPreservesFormatAndDemasks() {
+        val raw = "Call 01711223344 or charge 4111-1111-1111-1111 for NID 1994123456789"
+        val threats = CipherDetector.detectAllThreats(raw)
+        val sid = VaultManager.instance.createSession()
+        val (synth, applied) = VaultManager.instance.maskText(raw, threats, sid, syntheticMode = true)
+        assertFalse(synth.contains("01711223344"))
+        assertFalse(synth.contains("4111-1111-1111-1111"))
+        assertFalse(synth.contains("{{CIPHER_"))
+        assertTrue(applied.any { Validators.verifyLuhn(it.token) || it.token.startsWith("019") })
+        assertEquals(raw, VaultManager.instance.demaskText(synth, sid))
+    }
+
+    @Test
+    fun banglaAndBanglishDlpDetectsPinNidPhone() {
+        val raw = "গ্রাহকের নাম রহিম উদ্দিন, এনআইডি ১৯৯৪১২৩৪৫৬৭৮৯ ও বিকাশ পিন ৪৫৮৯।"
+        val threats = BanglaDlp.scanBanglaEntities(raw)
+        val cats = threats.map { it.category }.toSet()
+        assertTrue(cats.contains("PII_PERSON_NAME"))
+        assertTrue(cats.contains("PII_BD_NID"))
+        assertTrue(cats.contains("CREDENTIAL_PASSPHRASE"))
     }
 
     @Test

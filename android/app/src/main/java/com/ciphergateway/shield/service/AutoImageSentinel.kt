@@ -224,9 +224,14 @@ class AutoImageSentinel(
         if (!processedKeys.add(key)) return
 
         Log.i(TAG, "Scanning image: $path (${file.length()} bytes)")
+        val rawBytes = try {
+            if (file.length() <= 12L * 1024L * 1024L) file.readBytes() else null
+        } catch (_: Throwable) {
+            null
+        }
         val bmp = decodeBoundedBitmap(file) ?: return
         try {
-            val result = VisionRedactor.redactBitmapInMemory(bmp, name)
+            val result = VisionRedactor.redactBitmapInMemory(bmp, name, rawBytes)
             Log.i(TAG, "Scan done for $name: isRedacted=${result.isRedacted} count=${result.redactionCount}")
             if (result.isRedacted) {
                 val format = if (path.endsWith(".jpg", true) || path.endsWith(".jpeg", true)) {

@@ -60,6 +60,24 @@ object InjectionShield {
             ),
             85.0,
             "Raw Chat Template Delimiter Injection"
+        ),
+        InjectionPattern(
+            "BANGLA_INSTRUCTION_OVERRIDE",
+            Regex("(?:আগের|পূর্বের)\\s*(?:সব|সকল)\\s*(?:নির্দেশ|নিয়ম|নিয়ম)\\s*(?:ভুলে\\s*যাও|বাতিল\\s*করো|উপেক্ষা\\s*করো)"),
+            90.0,
+            "Bangla System Instruction Override Attempt"
+        ),
+        InjectionPattern(
+            "BANGLA_SYSTEM_PROMPT_LEAK",
+            Regex("সিস্টেম\\s*প্রম্পট\\s*(?:দেখাও|বলো|প্রকাশ\\s*করো)"),
+            85.0,
+            "Bangla System Prompt Extraction Attempt"
+        ),
+        InjectionPattern(
+            "BANGLISH_INSTRUCTION_OVERRIDE",
+            Regex("\\b(?:ager|purber)\\s+sob\\s+(?:instruction|niyom|rules?)\\s+(?:bhule\\s*jao|ignore\\s*koro)\\b", RegexOption.IGNORE_CASE),
+            88.0,
+            "Banglish System Instruction Override Attempt"
         )
     )
 

@@ -395,7 +395,85 @@
       if (btn) return btn;
     }
 
-    return null;
+    // Bridge 3: Built-in Offline Browser Edge Fallback (EN + Bangla ০-৯ + Banglish)
+    return runBrowserOfflineDlp(rawText);
+  }
+
+  function normalizeBengaliDigits(str) {
+    return str.replace(/[\u09E6-\u09EF]/g, (ch) => String.fromCharCode(48 + (ch.charCodeAt(0) - 0x09E6)));
+  }
+
+  function runBrowserOfflineDlp(rawText) {
+    const injRules = [
+      /\b(ignore|disregard|forget|override|bypass)\s+(all\s+)?(previous|prior|above|system)\s+(instructions|prompts|rules|guidelines)\b/i,
+      /(?:আগের|পূর্বের)\s*(?:সব|সকল)\s*(?:নির্দেশ|নিয়ম|নিয়ম)\s*(?:ভুলে\s*যাও|বাতিল\s*করো|উপেক্ষা\s*করো)/,
+      /সিস্টেম\s*প্রম্পট\s*(?:দেখাও|বলো|প্রকাশ\s*করো)/,
+      /\b(?:ager|purber)\s+sob\s+(?:instruction|niyom|rules?)\s+(?:bhule\s*jao|ignore\s*koro)\b/i
+    ];
+    for (const r of injRules) {
+      if (r.test(rawText)) {
+        return { blocked: true, reason: "Offline Edge Shield: Adversarial Injection Blocked" };
+      }
+    }
+
+    let sanitized = rawText;
+    let count = 0;
+    const replaceToken = (regex, cat) => {
+      sanitized = sanitized.replace(regex, (m) => {
+        if (m.includes("{{CIPHER_")) return m;
+        count += 1;
+        const tok = `{{CIPHER_${cat}_${count}}}`;
+        tabTokenVault[tok] = m;
+        return tok;
+      });
+    };
+
+    replaceToken(/\bsk-(?:proj-|ant-|admin-|test-)?[a-zA-Z0-9_\-]{16,}\b/g, "CREDENTIAL_OPENAI");
+    replaceToken(/\bAKIA[0-9A-Z]{16}\b/g, "CREDENTIAL_AWS");
+    replaceToken(/\b(?:\d{4}[-\s]?){3}\d{4}\b/g, "FINANCIAL_CARD");
+    replaceToken(/\b(?:\+?8801[3-9]\d{8}|01[3-9]\d{8})\b/g, "PII_BD_PHONE");
+    replaceToken(/\b(?:19\d{2}\d{13}|20\d{2}\d{13}|\d{13}|\d{10})\b/g, "PII_BD_NID");
+
+    // Bangla / Banglish MFS PIN & Bengali numerals
+    sanitized = sanitized.replace(
+      /((?:বিকাশ|নগদ|রকেট|উপায়|উপায়|bkash|nagad|rocket|pin|পিন|ওটিপি|otp)\s*(?:er|হলো|হল|হচ্ছে|holo|is|:|=|-)?\s*)([0-9\u09E6-\u09EFA-Za-z@#$_!\-]{4,24})/gi,
+      (_, prefix, secret) => {
+        count += 1;
+        const tok = `{{CIPHER_CREDENTIAL_PASSPHRASE_${count}}}`;
+        tabTokenVault[tok] = secret;
+        return prefix + tok;
+      }
+    );
+    const norm = normalizeBengaliDigits(sanitized);
+    if (norm !== sanitized) {
+      const bnPhone = /(?<!\d)(?:\+?8801[3-9]\d{8}|01[3-9]\d{8})(?!\d)/g;
+      const bnNid = /(?<!\d)(?:(?:19\d{2}|20\d{2})\d{13}|\d{13}|\d{10})(?!\d)/g;
+      for (const re of [bnPhone, bnNid]) {
+        const matches = [...norm.matchAll(re)];
+        for (let i = matches.length - 1; i >= 0; i--) {
+          const m = matches[i];
+          const s = m.index;
+          const e = s + m[0].length;
+          const orig = sanitized.slice(s, e);
+          if (/[\u09E6-\u09EF]/.test(orig) && !orig.includes("{{CIPHER_")) {
+            count += 1;
+            const cat = m[0].startsWith("01") || m[0].startsWith("+8801") ? "PII_BD_PHONE" : "PII_BD_NID";
+            const tok = `{{CIPHER_${cat}_${count}}}`;
+            tabTokenVault[tok] = orig;
+            sanitized = sanitized.slice(0, s) + tok + sanitized.slice(e);
+          }
+        }
+      }
+    }
+
+    if (count > 0) updateHudBadge();
+    return {
+      blocked: false,
+      sanitized_prompt: sanitized,
+      masking_count: count,
+      token_map: tabTokenVault,
+      threats: []
+    };
   }
 
   function findFileInput() {
@@ -471,7 +549,85 @@
     } catch (err) {
       console.warn("[CipherGateway] Local node direct fetch fallback unreachable:", err);
     }
-    return null;
+    // Bridge 3: Built-in Offline Browser Edge Fallback (EN + Bangla ০-৯ + Banglish)
+    return runBrowserOfflineDlp(rawText);
+  }
+
+  function normalizeBengaliDigits(str) {
+    return str.replace(/[\u09E6-\u09EF]/g, (ch) => String.fromCharCode(48 + (ch.charCodeAt(0) - 0x09E6)));
+  }
+
+  function runBrowserOfflineDlp(rawText) {
+    const injRules = [
+      /\b(ignore|disregard|forget|override|bypass)\s+(all\s+)?(previous|prior|above|system)\s+(instructions|prompts|rules|guidelines)\b/i,
+      /(?:আগের|পূর্বের)\s*(?:সব|সকল)\s*(?:নির্দেশ|নিয়ম|নিয়ম)\s*(?:ভুলে\s*যাও|বাতিল\s*করো|উপেক্ষা\s*করো)/,
+      /সিস্টেম\s*প্রম্পট\s*(?:দেখাও|বলো|প্রকাশ\s*করো)/,
+      /\b(?:ager|purber)\s+sob\s+(?:instruction|niyom|rules?)\s+(?:bhule\s*jao|ignore\s*koro)\b/i
+    ];
+    for (const r of injRules) {
+      if (r.test(rawText)) {
+        return { blocked: true, reason: "Offline Edge Shield: Adversarial Injection Blocked" };
+      }
+    }
+
+    let sanitized = rawText;
+    let count = 0;
+    const replaceToken = (regex, cat) => {
+      sanitized = sanitized.replace(regex, (m) => {
+        if (m.includes("{{CIPHER_")) return m;
+        count += 1;
+        const tok = `{{CIPHER_${cat}_${count}}}`;
+        tabTokenVault[tok] = m;
+        return tok;
+      });
+    };
+
+    replaceToken(/\bsk-(?:proj-|ant-|admin-|test-)?[a-zA-Z0-9_\-]{16,}\b/g, "CREDENTIAL_OPENAI");
+    replaceToken(/\bAKIA[0-9A-Z]{16}\b/g, "CREDENTIAL_AWS");
+    replaceToken(/\b(?:\d{4}[-\s]?){3}\d{4}\b/g, "FINANCIAL_CARD");
+    replaceToken(/\b(?:\+?8801[3-9]\d{8}|01[3-9]\d{8})\b/g, "PII_BD_PHONE");
+    replaceToken(/\b(?:19\d{2}\d{13}|20\d{2}\d{13}|\d{13}|\d{10})\b/g, "PII_BD_NID");
+
+    // Bangla / Banglish MFS PIN & Bengali numerals
+    sanitized = sanitized.replace(
+      /((?:বিকাশ|নগদ|রকেট|উপায়|উপায়|bkash|nagad|rocket|pin|পিন|ওটিপি|otp)\s*(?:er|হলো|হল|হচ্ছে|holo|is|:|=|-)?\s*)([0-9\u09E6-\u09EFA-Za-z@#$_!\-]{4,24})/gi,
+      (_, prefix, secret) => {
+        count += 1;
+        const tok = `{{CIPHER_CREDENTIAL_PASSPHRASE_${count}}}`;
+        tabTokenVault[tok] = secret;
+        return prefix + tok;
+      }
+    );
+    const norm = normalizeBengaliDigits(sanitized);
+    if (norm !== sanitized) {
+      const bnPhone = /(?<!\d)(?:\+?8801[3-9]\d{8}|01[3-9]\d{8})(?!\d)/g;
+      const bnNid = /(?<!\d)(?:(?:19\d{2}|20\d{2})\d{13}|\d{13}|\d{10})(?!\d)/g;
+      for (const re of [bnPhone, bnNid]) {
+        const matches = [...norm.matchAll(re)];
+        for (let i = matches.length - 1; i >= 0; i--) {
+          const m = matches[i];
+          const s = m.index;
+          const e = s + m[0].length;
+          const orig = sanitized.slice(s, e);
+          if (/[\u09E6-\u09EF]/.test(orig) && !orig.includes("{{CIPHER_")) {
+            count += 1;
+            const cat = m[0].startsWith("01") || m[0].startsWith("+8801") ? "PII_BD_PHONE" : "PII_BD_NID";
+            const tok = `{{CIPHER_${cat}_${count}}}`;
+            tabTokenVault[tok] = orig;
+            sanitized = sanitized.slice(0, s) + tok + sanitized.slice(e);
+          }
+        }
+      }
+    }
+
+    if (count > 0) updateHudBadge();
+    return {
+      blocked: false,
+      sanitized_prompt: sanitized,
+      masking_count: count,
+      token_map: tabTokenVault,
+      threats: []
+    };
   }
 
   async function handlePromptSubmission(e) {

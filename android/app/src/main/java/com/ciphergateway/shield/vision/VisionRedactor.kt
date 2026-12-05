@@ -283,7 +283,8 @@ object VisionRedactor {
 
     suspend fun redactBitmapInMemory(
         sourceBitmap: Bitmap,
-        filename: String = "capture.png"
+        filename: String = "capture.png",
+        rawImageBytes: ByteArray? = null
     ): VisionRedactionResult {
         val t0 = System.nanoTime()
         val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
@@ -321,6 +322,29 @@ object VisionRedactor {
         val canvas = Canvas(mutableBmp)
         val allThreats = mutableListOf<DetectedThreat>()
         val seenKeys = HashSet<String>()
+
+        // Optical Privacy 2.0: Strip EXIF GPS/Device metadata & black-box QR codes
+        for (exifThreat in QrAndExifDetector.detectExifThreats(rawImageBytes)) {
+            if (seenKeys.add("${exifThreat.category}:${exifThreat.value}")) {
+                allThreats.add(exifThreat)
+            }
+        }
+        val qrRects = QrAndExifDetector.detectQrCodeBounds(sourceBitmap)
+        qrRects.forEachIndexed { idx, qrRect ->
+            drawPaddedBox(canvas, qrRect, mutableBmp.width, mutableBmp.height, pad = 10)
+            if (seenKeys.add("OPTICAL_QR_CODE:$idx")) {
+                allThreats.add(
+                    DetectedThreat(
+                        value = "QR_CODE_${idx + 1}",
+                        start = 0,
+                        end = 0,
+                        category = "OPTICAL_QR_CODE",
+                        description = "Optical QR Code / Smart-ID Payload Black-Boxed",
+                        confidence = 0.97
+                    )
+                )
+            }
+        }
 
         scanOcrPass(visionText1, 1.0f, canvas, mutableBmp.width, mutableBmp.height, allThreats, seenKeys)
 

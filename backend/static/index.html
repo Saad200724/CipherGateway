@@ -460,16 +460,29 @@
                 </button>
               </div>
 
-              <!-- Fintech Banking KYC Row -->
-              <div class="grid grid-cols-1 gap-2.5">
+              <!-- Fintech Banking KYC & Bangla MFS Row -->
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <button id="scenario-fintech_kyc" onclick="loadScenario('fintech_kyc')" class="scenario-btn p-3 rounded-2xl border border-emerald-300/80 hover:border-emerald-400 bg-emerald-50/40 hover:bg-emerald-50/70 text-left transition flex items-center justify-between group">
                   <div class="flex items-center gap-2.5">
                     <div class="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center">
                       <i data-lucide="landmark" class="w-4 h-4"></i>
                     </div>
                     <div>
-                      <div class="text-xs font-bold text-slate-900">Fintech Banking KYC (1-Line SDK Payload)</div>
-                      <div class="text-[10px] text-slate-500 font-mono">IBAN · SWIFT · e-TIN · BD NID · Account No · Card</div>
+                      <div class="text-xs font-bold text-slate-900">Fintech Banking KYC</div>
+                      <div class="text-[10px] text-slate-500 font-mono">IBAN · SWIFT · e-TIN · BD NID</div>
+                    </div>
+                  </div>
+                  <i data-lucide="chevron-right" class="w-4 h-4 text-slate-400 group-hover:translate-x-0.5 transition"></i>
+                </button>
+
+                <button id="scenario-bangla_kyc" onclick="loadScenario('bangla_kyc')" class="scenario-btn p-3 rounded-2xl border border-emerald-300/80 hover:border-emerald-400 bg-emerald-50/40 hover:bg-emerald-50/70 text-left transition flex items-center justify-between group">
+                  <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center">
+                      <i data-lucide="languages" class="w-4 h-4"></i>
+                    </div>
+                    <div>
+                      <div class="text-xs font-bold text-slate-900">বাংলা KYC + bKash PIN</div>
+                      <div class="text-[10px] text-slate-500 font-mono">০-৯ NID · বিকাশ পিন · মোবাইল</div>
                     </div>
                   </div>
                   <i data-lucide="chevron-right" class="w-4 h-4 text-slate-400 group-hover:translate-x-0.5 transition"></i>
@@ -953,6 +966,7 @@
       card_luhn: "Process customer subscription renewal with corporate Visa card 4111-1111-1111-1111 (Exp 12/28, CVC 892) for cloud billing.",
       bd_nid: "Verify patient Rahim Uddin with Bangladeshi National ID 1994123456789 and mobile phone 01711223344 for confidential records.",
       fintech_kyc: "Wire corporate settlement to IBAN DE89370400440532013000 via SWIFT/BIC DEUTDEFF500, account number 10492837461, taxpayer e-TIN 1234-5678-9012.",
+      bangla_kyc: "গ্রাহকের নাম রহিম উদ্দিন, এনআইডি ১৯৯৪১২৩৪৫৬৭৮৯, মোবাইল ০১৭১১২২৩৩৪৪ এবং বিকাশ পিন ৪৫৮৯ যাচাই করুন।",
       high_entropy: "Sync Redis cache with cryptographic secret token c2tfbGl2ZV85OWFiY2RlZjEyMzQ1Njc4OTAxMjM0NTY3ODkw and purge expired auth sessions.",
       nlp_phi: "Consult Dr. Sarah Jenkins: patient Tanvir Ahmed (MRN-884129, SSN 123-45-6789) was diagnosed with acute migraine before discharge.",
       infra_passphrase: "Staging jump host 192.168.10.45:8080 login password is correct horse battery before rotation; vault PIN 4920.",

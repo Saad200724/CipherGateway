@@ -668,11 +668,194 @@ def _redact_text_threats_on_line(
             )
 
 
+def inspect_and_detect_exif_threats(image_bytes: bytes) -> List[Dict[str, Any]]:
+    """Inspects EXIF headers in-memory for embedded GPS coordinates or device fingerprints."""
+    threats: List[Dict[str, Any]] = []
+    try:
+        with Image.open(io.BytesIO(image_bytes)) as pil_img:
+            exif = pil_img.getexif()
+            if exif:
+                gps_info = exif.get(34853)
+                if gps_info:
+                    threats.append({
+                        "category": "PRIVACY_EXIF_GPS",
+                        "description": "Hidden EXIF GPS Coordinates Stripped from Image",
+                        "box": [0, 0, 1, 1],
+                    })
+                elif any(exif.get(tag) for tag in (271, 272, 306, 36867)):
+                    threats.append({
+                        "category": "PRIVACY_EXIF_META",
+                        "description": "Camera EXIF Device Metadata Stripped",
+                        "box": [0, 0, 1, 1],
+                    })
+    except Exception:
+        pass
+    return threats
+
+
+def _qr_finder_ratio_unit(counts: List[int]) -> Optional[float]:
+    if len(counts) != 5 or any(c <= 0 for c in counts):
+        return None
+    total = sum(counts)
+    if total < 7:
+        return None
+    unit = total / 7.0
+    tol = unit * 0.48
+    if (
+        abs(counts[0] - unit) > tol
+        or abs(counts[1] - unit) > tol
+        or abs(counts[2] - 3.0 * unit) > 3.0 * tol
+        or abs(counts[3] - unit) > tol
+        or abs(counts[4] - unit) > tol
+    ):
+        return None
+    return unit
+
+
+def _detect_qr_finder_rects(img: np.ndarray) -> List[List[List[float]]]:
+    """Geometric 1:1:3:1:1 QR finder trio detector (fallback when QR modules are partially occluded/synthetic)."""
+    h, w = img.shape[:2]
+    if w < 40 or h < 40:
+        return []
+    scale = 600.0 / max(w, h) if max(w, h) > 600 else 1.0
+    sw = max(1, int(w * scale))
+    sh = max(1, int(h * scale))
+    gray = cv2.cvtColor(cv2.resize(img, (sw, sh)) if scale < 1.0 else img, cv2.COLOR_BGR2GRAY)
+    binary = gray < 135
+    raw_finders: List[Tuple[float, float, float]] = []
+    step = max(1, sh // 200)
+
+    for y in range(2, sh - 2, step):
+        row = binary[y]
+        counts = [0, 0, 0, 0, 0]
+        state = 0
+        for x in range(sw):
+            if row[x]:
+                if state in (1, 3):
+                    state += 1
+                counts[state] += 1
+            else:
+                if state in (0, 2, 4):
+                    if state == 4:
+                        unit = _qr_finder_ratio_unit(counts)
+                        if unit is not None:
+                            cx = int(x - counts[4] - counts[3] - counts[2] / 2)
+                            if 1 <= cx < sw - 1:
+                                col = binary[:, cx]
+                                r = y
+                                while r >= 0 and col[r]: r -= 1
+                                c_top = r + 1
+                                while r >= 0 and not col[r]: r -= 1
+                                l_top = c_top - 1 - r
+                                while r >= 0 and col[r]: r -= 1
+                                d_top = (c_top - 1 - l_top) - r
+                                r = y
+                                while r < sh and col[r]: r += 1
+                                c_bot = r - 1
+                                while r < sh and not col[r]: r += 1
+                                l_bot = r - 1 - c_bot
+                                while r < sh and col[r]: r += 1
+                                d_bot = r - 1 - c_bot - l_bot
+                                v_unit = _qr_finder_ratio_unit([d_top, l_top, c_bot - c_top + 1, l_bot, d_bot])
+                                if v_unit is not None and abs(v_unit - unit) <= max(2.0, unit * 0.65):
+                                    raw_finders.append((float(cx), float(y), unit))
+                        counts = [counts[2], counts[3], counts[4], 1, 0]
+                        state = 3
+                    else:
+                        state += 1
+                        counts[state] += 1
+                else:
+                    counts[state] += 1
+
+    clusters: List[List[float]] = []
+    for cx, cy, unit in raw_finders:
+        rad = max(10.0, unit * 5.0)
+        matched = False
+        for c in clusters:
+            if abs(c[0] - cx) < rad and abs(c[1] - cy) < rad:
+                c[0] = (c[0] + cx) / 2.0
+                c[1] = (c[1] + cy) / 2.0
+                c[2] = (c[2] + unit) / 2.0
+                matched = True
+                break
+        if not matched:
+            clusters.append([cx, cy, unit])
+
+    if len(clusters) < 3:
+        return []
+
+    inv_scale = 1.0 / scale
+    used = [False] * len(clusters)
+    polys: List[List[List[float]]] = []
+    for i in range(len(clusters)):
+        if used[i]:
+            continue
+        ax, ay, au = clusters[i]
+        group = [i]
+        for j in range(len(clusters)):
+            if i == j or used[j]:
+                continue
+            bx, by, bu = clusters[j]
+            if min(au, bu) / max(0.1, max(au, bu)) < 0.55:
+                continue
+            dist = math.hypot(ax - bx, ay - by)
+            if au * 6.0 <= dist <= au * 90.0:
+                group.append(j)
+        if len(group) >= 3:
+            for idx in group:
+                used[idx] = True
+            min_x = min(clusters[k][0] - clusters[k][2] * 4.2 for k in group) * inv_scale
+            min_y = min(clusters[k][1] - clusters[k][2] * 4.2 for k in group) * inv_scale
+            max_x = max(clusters[k][0] + clusters[k][2] * 4.2 for k in group) * inv_scale
+            max_y = max(clusters[k][1] + clusters[k][2] * 4.2 for k in group) * inv_scale
+            polys.append([[min_x, min_y], [max_x, min_y], [max_x, max_y], [min_x, max_y]])
+    return polys
+
+
+def detect_and_redact_qr_codes(img: np.ndarray, detected_redactions: List[Dict[str, Any]]) -> None:
+    """Detects QR Codes via OpenCV QRCodeDetector + geometric 1:1:3:1:1 finder patterns and black-boxes them."""
+    found_polys: List[List[List[float]]] = []
+    try:
+        qr = cv2.QRCodeDetector()
+        ok, _decoded, points, _ = qr.detectAndDecodeMulti(img)
+        if ok and points is not None:
+            for poly in points:
+                if len(poly) == 4:
+                    found_polys.append([[float(p[0]), float(p[1])] for p in poly])
+    except Exception:
+        pass
+
+    if not found_polys:
+        try:
+            qr = cv2.QRCodeDetector()
+            ok, pts = qr.detect(img)
+            if ok and pts is not None:
+                arr = pts.reshape(-1, 4, 2)
+                for poly in arr:
+                    found_polys.append([[float(p[0]), float(p[1])] for p in poly])
+        except Exception:
+            pass
+
+    if not found_polys:
+        found_polys.extend(_detect_qr_finder_rects(img))
+
+    for poly in found_polys:
+        _draw_poly_redaction(
+            img,
+            poly,
+            "OPTICAL_QR_CODE",
+            "Optical QR Code / Smart-ID Payload Black-Boxed",
+            detected_redactions,
+            pad=8.0,
+        )
+
+
 async def process_image_in_memory(image_bytes: bytes, filename: str = "") -> Tuple[bool, str, bytes, List[Dict[str, Any]]]:
     """
     Main in-memory vision processing pipeline:
       Step A: Face-Compensated NCII / Explicit Content Shield
-      Step B: Multi-Angle ONNX OCR (-30, 0, +30) + Oriented Polygon (fillPoly) Redaction
+      Step B: Hidden EXIF GPS/Device Stripper + QR Code Black-Box Redactor
+      Step C: Multi-Angle ONNX OCR (-30, 0, +30) + Oriented Polygon (fillPoly) Redaction
     """
     np_arr = np.frombuffer(image_bytes, np.uint8)
     img = cv2.imdecode(np_arr, cv2.IMREAD_COLOR)
@@ -687,6 +870,8 @@ async def process_image_in_memory(image_bytes: bytes, filename: str = "") -> Tup
         return True, explicit_reason, b"", []
 
     detected_redactions: List[Dict[str, Any]] = []
+    detected_redactions.extend(inspect_and_detect_exif_threats(image_bytes))
+    detect_and_redact_qr_codes(img, detected_redactions)
     is_card_scene, card_redactions = detect_and_redact_credit_cards(img, words)
     detected_redactions.extend(card_redactions)
 

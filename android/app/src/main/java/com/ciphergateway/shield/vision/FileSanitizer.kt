@@ -20,7 +20,7 @@ data class FileSanitizeResult(
 object FileSanitizer {
     const val MAX_FILE_BYTES = 2 * 1024 * 1024
 
-    fun sanitizeTextFile(filename: String, rawText: String): FileSanitizeResult {
+    fun sanitizeTextFile(filename: String, rawText: String, syntheticMode: Boolean = false): FileSanitizeResult {
         val t0 = System.nanoTime()
         val inj = InjectionShield.analyzePromptInjection(rawText)
         if (inj.isBlocked) {
@@ -48,7 +48,7 @@ object FileSanitizer {
 
         val sid = VaultManager.instance.createSession()
         val threats = CipherDetector.detectAllThreats(rawText)
-        val (sanitized, applied) = VaultManager.instance.maskText(rawText, threats, sid)
+        val (sanitized, applied) = VaultManager.instance.maskText(rawText, threats, sid, syntheticMode = syntheticMode)
         val dtMs = (System.nanoTime() - t0) / 1_000_000.0
 
         TelemetryHub.instance.recordWiretap("FILE_DLP ($filename)", sanitized, applied.size)

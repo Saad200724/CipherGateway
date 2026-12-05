@@ -38,4 +38,12 @@ class ShieldPreferences(context: Context) {
     var autoImageGuard: Boolean
         get() = prefs.getBoolean("auto_image_guard", true)
         set(v) = prefs.edit().putBoolean("auto_image_guard", v).apply()
+
+    var ghostTwinMode: Boolean
+        get() = prefs.getBoolean("ghost_twin_mode", false)
+        set(v) = prefs.edit().putBoolean("ghost_twin_mode", v).apply()
+
+    var warRoomHost: String
+        get() = prefs.getString("war_room_host", "") ?: ""
+        set(v) = prefs.edit().putString("war_room_host", v.trim()).apply()
 }

@@ -251,8 +251,10 @@ class LocalProxyServer(
                         return
                     }
                     val sid = VaultManager.instance.createSession()
+                    val useSynthetic = obj.optString("mask_mode", "token").equals("synthetic", ignoreCase = true) ||
+                        headers["x-cipher-mask-mode"]?.equals("synthetic", ignoreCase = true) == true
                     val threats = CipherDetector.detectAllThreats(prompt)
-                    val (sanitized, applied) = VaultManager.instance.maskText(prompt, threats, sid)
+                    val (sanitized, applied) = VaultManager.instance.maskText(prompt, threats, sid, syntheticMode = useSynthetic)
                     val dtMs = (System.nanoTime() - t0) / 1_000_000.0
                     TelemetryHub.instance.recordWiretap("ANDROID_PROXY -> /api/process", sanitized, applied.size)
                     TelemetryHub.instance.recordEvent(
@@ -342,8 +344,10 @@ class LocalProxyServer(
                     writeHttpResponse(out, 403, "Forbidden", "application/json", err)
                     return
                 }
+                val useSynthetic = reqJson.optString("mask_mode", "token").equals("synthetic", ignoreCase = true) ||
+                    headers["x-cipher-mask-mode"]?.equals("synthetic", ignoreCase = true) == true
                 val threats = CipherDetector.detectAllThreats(rawContent)
-                val (sanitized, applied) = VaultManager.instance.maskText(rawContent, threats, sid)
+                val (sanitized, applied) = VaultManager.instance.maskText(rawContent, threats, sid, syntheticMode = useSynthetic)
                 msg.put("content", sanitized)
                 totalMasked += applied.size
                 sanitizedSummaries.add(sanitized)

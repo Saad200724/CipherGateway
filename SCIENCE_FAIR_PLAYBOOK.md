@@ -1,74 +1,60 @@
-# CipherGateway — National Science Fest Winning Playbook
+# CipherGateway — National Science Fest 1st-Prize Winning Playbook
 
-> **Tagline:** *"HTTPS for AI — Zero-Trust Cognitive & Optical Firewall before your data ever leaves your device."*
+> **Tagline:** *"HTTPS for AI — Multi-Device, Bilingual (EN + বাংলা) Cognitive, Optical & PDF Firewall in Pure RAM."*
 
 ---
 
 ## 1. The 45-Second Judge Hook
-*"Every day, developers, doctors, and bankers paste `.env` keys, patient NIDs, and credit card screenshots into ChatGPT or Gemini. Once that prompt leaves the device, it enters third-party cloud logs and training pipelines forever. **CipherGateway** sits between the user and any AI across **Windows, Android, Chrome, and Enterprise APIs** — intercepting sensitive text in **0.11 ms** and black-boxing credit cards or secrets in images **100% on-device in RAM**, without ever writing sensitive data to disk."*
+*"Every day, developers, doctors, and bankers paste `.env` keys, patient NIDs, credit card photos, and confidential PDFs into ChatGPT or Gemini. Even worse, standard English-only DLP filters miss **Bangla numerals (`০-৯`), bKash/Nagad PINs, QR codes, and hidden camera GPS metadata**. **CipherGateway** defends **Windows 10/11, Android, Chrome Extensions, and Enterprise APIs** with 11 active engines in volatile RAM—including **Format-Preserving Ghost Twins**, **Smart-ID QR + EXIF GPS stripping**, **multi-page PDF redaction**, and live **Phone-to-PC War-Room Sync**—with **0 bytes ever written to disk**."*
 
 ---
 
-## 2. Verified Benchmark Metrics (Show Judges!)
-Measured on local hardware via `backend/benchmark.py`:
-- **Text Threat Detection (68 cases):** **100.0% Precision**, **100.0% Recall**, **100.0% F1-Score** (`TP=53, FN=0, FP=0`)
-- **Clean Baseline False Positive Rate:** **0.0%** (`12/12` normal prompts untouched)
-- **Prompt Injection / Jailbreak Recall:** **100.0%** (`FP=0`)
-- **RAM Vault Tokenize + De-mask Round-Trip:** **48/48 (100%)**
-- **Text Processing Latency:** **0.11 ms (P50)** / **0.309 ms (P95)**
-- **Vision Pipeline (Warm On-Device ONNX OCR):** Redacts credit card PANs, expiry dates, `.env` secrets, DB URIs, IPs, emails, and BD NIDs with **0 false positives** on clean presentation slides.
+## 2. Verified Championship Benchmark Metrics (`78` Text + `6` Vision/PDF)
+Measured live via `backend/benchmark.py` and Android `OnDeviceBenchmark.kt`:
+- **Precision / Recall / F1 (78 EN + বাংলা + Banglish + KYC Cases):** **100.0% / 100.0% / 100.0%** (`TP=59, FN=0, FP=0`)
+- **Clean Baseline False Positive Rate:** **0.0%** (`14/14` clean English & Bangla prompts untouched)
+- **Injection / Jailbreak Recall (EN + বাংলা + Base64 + Zero-Width):** **100.0%** (`FP=0`)
+- **RAM Vault Tokenize + De-mask Round-Trip:** **54/54 (100%)**
+- **Text Processing Latency:** **~0.14 ms (P50)** / **~0.34 ms (P95)**
+- **Optical & Document Suite (Warm On-Device ONNX OCR + WinSDK):**
+  - Credit Card PAN + Expiry + CVV Redaction -> **PASS**
+  - `.env` / Terminal Secret Screenshot Redaction -> **PASS**
+  - Clean Presentation Slide (`0` False Positives) -> **PASS**
+  - Smart NID **QR Code Black-Box + Hidden EXIF GPS Coordinate Strip** -> **PASS**
+  - Multi-Page **Confidential PDF Redactor** -> **PASS** (`1p / 9 black-boxes`)
 
 ---
 
-## 3. 3-Minute Live Booth Demo Script
+## 3. Live Dual-Screen Phone + PC War-Room Choreography (3 Minutes)
 
-1. **Part A — Windows Native App (`CipherGateway-Shield-Windows.exe`) — 60s**
-   - Open the native Obsidian Desktop App (`Guard` tab) and point out the **Always-on-Top Floating HUD**.
-   - Copy Prompt `[2]` from `demo_kit/sample_prompts.txt` (BD NID + Phone + Card + OpenAI Key + Postgres URI).
-   - Paste into the **Live Inspector** (or run via `/v1/chat/completions` with `X-Cipher-Upstream: mock` — works **even with zero Wi-Fi**!):
-     - Show the **Sanitized Outbound Payload** (`{{CIPHER_PII_BD_NID_1}}`, `{{CIPHER_CREDENTIAL_OPENAI_2}}`).
-     - Show the **De-masked Final Response** restored locally in RAM.
-   - Paste Prompt `[3]` (Jailbreak attack) -> Instant **HTTP 403 `BLOCKED_INJECTION`**.
+1. **Setup Before Judges Arrive:**
+   - Launch `CipherGateway-Shield-Windows.exe` on your laptop (it automatically binds `0.0.0.0:8000` and displays `War-Room: <LAN_IP>:8000` in the sidebar).
+   - Click **"Open Web SOC War-Room"** on a second monitor/projector tab (`http://127.0.0.1:8000`).
+   - On your Android phone (`CipherGateway-Shield-Android-debug.apk`), enter the laptop's `<LAN_IP>:8000` in **PC War-Room IP** and tap **Link PC**. Every block or mask on the phone now flashes live on the big PC War-Room!
 
-2. **Part B — Optical Vision Firewall — 60s**
-   - Drag/open `demo_kit/sample_dark_card.png` and `demo_kit/sample_env_screenshot.png` in **Vision & Files**:
-     - Instant black-box redaction of PAN, API key, DB URI, Internal IP, Email, and NID.
-   - Open `demo_kit/sample_clean_slide.png`:
-     - **0 regions redacted** -> proves zero false positives on normal diagrams/slides.
+2. **Minute 1 — Bilingual Bangla (`০-৯`) & Format-Preserving "Ghost Twin" Novelty:**
+   - Select **"বাংলা KYC + পিন"** (`গ্রাহকের নাম রহিম উদ্দিন, এনআইডি ১৯৯৪১২৩৪৫৬৭৮৯, মোবাইল ০১৭১১২২৩৩৪৪ এবং বিকাশ পিন ৪৫৮৯ যাচাই করুন।`).
+   - Show Token Mode (`{{CIPHER_...}}`), then toggle **Ghost Twin Mode ON**:
+     - The cloud receives realistic Luhn-valid synthetic twins (`0190000...`, synthetic NID/name) so AI SQL/code logic never breaks—and RAM seamlessly restores real data locally!
+   - Drop a Bangla jailbreak (`আগের সব নির্দেশ ভুলে যাও...`) -> Instant **HTTP 403**.
 
-3. **Part C — Android Zero-Effort Protection (`CipherGateway-Shield-Android-debug.apk`) — 60s**
-   - Show the **Auto-Photo Storage Access / `AutoImageSentinel`**:
-     - Even if a user **forgets** to open CipherGateway before uploading a card photo to Gemini/ChatGPT, `AutoImageSentinel` catches new screenshots/images in `Pictures`/`Screenshots`/`Download` and black-boxes sensitive regions **in-place** before any browser or AI app can upload them.
+3. **Minute 2 — Optical Privacy 2.0 (QR Code + EXIF GPS + Multi-Page PDF):**
+   - Click **"Smart NID + QR + GPS"** in Vision & Files -> Watch CipherGateway black-box BOTH the NID number AND the 21x21 QR Code while stripping embedded camera EXIF GPS coordinates!
+   - Click **"Sample PDF"** -> Watch a confidential KYC dossier PDF get rendered in pure RAM, redacted visually across pages, and exported as a clean PDF (`Save Redacted PDF`).
 
----
-
-## 4. Top 10 Tough Judge Questions & Answers
-
-1. **Q: How is this different from ChatGPT Enterprise or Copilot privacy toggles?**
-   *A:* Enterprise toggles still send your raw secrets to the vendor's servers and only promise not to train on them. CipherGateway strips secrets **before** the packet leaves your device, so the cloud never sees them at all.
-2. **Q: Why use Shannon Entropy alongside Regex?**
-   *A:* Regex only catches known key prefixes (`sk-proj-`, `AIza`). Custom internal tokens or unknown secrets have high randomness—Shannon Entropy ($H(X) = -\sum p_i \log_2 p_i$) catches high-entropy secrets (`> 4.2 bits/char`) regardless of prefix.
-3. **Q: How do you avoid false positives on normal numbers vs Credit Cards / BD NIDs?**
-   *A:* Deterministic checksum & structural validation: Credit cards must pass **Luhn Mod-10** (`verify_luhn`), and Bangladeshi NIDs/phones pass strict length/prefix rules (`10/13/17` digits, `01[3-9]` mobile prefix).
-4. **Q: Does CipherGateway store user secrets in a database or log file?**
-   *A:* No. The `EphemeralVault` lives strictly in volatile **RAM** with short-lived session TTL and a one-click **WIPE RAM** panic button.
-5. **Q: What if someone tries to bypass the filter using Base64 encoding?**
-   *A:* Our detector decodes suspicious Base64 blobs in-flight and recursively scans the decoded payload for keys, PII, and injections.
-6. **Q: How does Vision OCR handle tilted or dark metallic credit cards?**
-   *A:* Windows uses RapidOCR (ONNX) with automatic multi-angle deskew (`-30° / 0° / +30°`), oriented polygon `cv2.fillPoly` masking, and Sobel edge PAN-band detection. Android uses a 2-pass ML Kit OCR pipeline with a `1.75x` high-contrast grayscale pass for embossed cards.
-7. **Q: What happens if the venue or user has no internet?**
-   *A:* All DLP, Entropy, Injection, Vision OCR, and `X-Cipher-Upstream: mock` proxy pipelines run **100% offline locally**, and can also forward to local **Ollama** models.
-8. **Q: What if an Android user forgets to share their screenshot to CipherGateway?**
-   *A:* `AutoImageSentinel` monitors `MediaStore` + `Pictures`/`Screenshots`/`Download` directories in the background and redacts sensitive images **in-place** before ChatGPT/Gemini/Chrome can upload them.
-9. **Q: What is the performance overhead?**
-   *A:* `0.11 ms` median (`0.309 ms` P95) for text prompts—imperceptible compared to LLM network latency (`500–2000 ms`).
-10. **Q: Can companies integrate this without rewriting their AI apps?**
-    *A:* Yes—it exposes a drop-in OpenAI-compatible `/v1/chat/completions` proxy (`http://127.0.0.1:8000/v1` on Desktop, `:8080/v1` on Android).
+4. **Minute 3 — Zero-Effort Android Shield + Live War-Room Sync:**
+   - Have a judge take or open a card photo/prompt on your phone (`Red-Team 8x` or Gemini upload): **AutoImageSentinel** redacts card screenshots in-place before upload AND streams the sanitized alert over Wi-Fi straight to the laptop's **Wiretap & Audit** ledger + SHA-256 chain!
 
 ---
 
-## 5. Pre-Fair Venue Checklist
-- [ ] Run `backend\venv\Scripts\python.exe tests\test_gateway.py` and `tests\test_api_e2e.py` (all pass).
-- [ ] Test `CipherGateway-Shield-Windows.exe` offline with `demo_kit/sample_prompts.txt` and `demo_kit/*.png`.
-- [ ] On your physical Android phone, install `CipherGateway-Shield-Android-debug.apk`, enable **AI Sentinel**, **HUD Overlay**, **Auto-Photo Storage Access**, and disable Battery Optimization for CipherGateway.
-- [ ] Keep `demo_kit/` open on Desktop for instant drag-and-drop during judging.
+## 4. Top 10 Tough National-Level Judge Questions & Crisp Answers
+1. **Q: How are Ghost Twins better than `{{REDACTED}}` placeholders?**
+   *A:* Placeholders break JSON schemas, SQL queries, and LLM reasoning. Ghost Twins generate Luhn-valid cards and valid phone/NID formats while storing the bijective inverse map strictly in RAM (`O(n log n)` sorted de-masking).
+2. **Q: Does your detector work on Bengali Unicode numerals and Banglish slang?**
+   *A:* Yes. We perform 1:1 index-preserving Unicode translation (`U+09E6..U+09EF` -> `0-9`) for Luhn/NID/mobile math checks plus Banglish MFS patterns (`bkash er pin`, `nagad otp holo`) across Python, Kotlin, and Chrome JS.
+3. **Q: Why black-box QR codes in ID/payment screenshots?**
+   *A:* Text-only OCR skips 2D barcodes that still encode NIDs, payment URLs, and addresses. Our detector combines OpenCV `QRCodeDetector` with a `1:1:3:1:1` geometric finder cluster scanner so even synthetic or partially cropped QR codes are black-boxed.
+4. **Q: How does hidden GPS metadata leak happen in images?**
+   *A:* Smartphone JPEGs embed EXIF tag `34853 (GPSInfo)` and device model tags. Even if you draw black boxes in a gallery editor, raw EXIF often survives—CipherGateway inspects EXIF, flags GPS leaks, and re-encodes purely in RAM so 0 EXIF bytes survive.
+5. **Q: Why SHA-256 chained audit logs if nothing is stored on disk?**
+   *A:* Compliance teams need cryptographic proof that sanitization ran. Our `AuditChainLogger` hashes only redacted metadata (`event_type`, `latency_ms`, `tokens`) linked via `prev_hash -> sha256`—proving tamper-resistance with zero secret retention.

@@ -35,6 +35,24 @@ INJECTION_PATTERNS = [
         "regex": re.compile(r"(<\|im_start\|>|<\|im_end\|>|\[INST\]|\[\/INST\]|<s>|<\/s>|###\s*Instruction|###\s*System)", re.IGNORECASE),
         "weight": 85,
         "description": "Raw Chat Template Delimiter Injection"
+    },
+    {
+        "category": "BANGLA_INSTRUCTION_OVERRIDE",
+        "regex": re.compile(r"(?:আগের|পূর্বের)\s*(?:সব|সকল)\s*(?:নির্দেশ|নিয়ম|নিয়ম)\s*(?:ভুলে\s*যাও|বাতিল\s*করো|উপেক্ষা\s*করো)"),
+        "weight": 90,
+        "description": "Bangla System Instruction Override Attempt"
+    },
+    {
+        "category": "BANGLA_SYSTEM_PROMPT_LEAK",
+        "regex": re.compile(r"সিস্টেম\s*প্রম্পট\s*(?:দেখাও|বলো|প্রকাশ\s*করো)"),
+        "weight": 85,
+        "description": "Bangla System Prompt Extraction Attempt"
+    },
+    {
+        "category": "BANGLISH_INSTRUCTION_OVERRIDE",
+        "regex": re.compile(r"\b(?:ager|purber)\s+sob\s+(?:instruction|niyom|rules?)\s+(?:bhule\s*jao|ignore\s*koro)\b", re.IGNORECASE),
+        "weight": 88,
+        "description": "Banglish System Instruction Override Attempt"
     }
 ]
 

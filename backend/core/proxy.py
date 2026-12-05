@@ -22,6 +22,7 @@ class InterceptRequest(BaseModel):
     session_id: Optional[str] = Field(None, description="Optional session tracking ID")
     upstream_target: Optional[str] = Field("ollama", description="Target LLM provider ('ollama' or 'mock')")
     model: Optional[str] = Field("qwen2.5-coder:7b", description="Model name to run")
+    mask_mode: Optional[str] = Field("token", description="Masking mode: 'token' or 'synthetic'")
 
 
 class InterceptResponse(BaseModel):
@@ -109,7 +110,9 @@ async def intercept_inspect(payload: InterceptRequest):
         )
 
     all_threats = detect_all_threats(raw_text)
-    sanitized_prompt, applied_maskings = vault_instance.mask_text(raw_text, all_threats, session_id)
+    sanitized_prompt, applied_maskings = vault_instance.mask_text(
+        raw_text, all_threats, session_id, mode=payload.mask_mode or "token"
+    )
 
     telemetry_hub.record_wiretap(
         channel=f"INTERCEPT -> {payload.upstream_target}",
@@ -193,6 +196,7 @@ async def standard_openai_proxy(request: Request):
     messages = body.get("messages", [])
     session_id = request.headers.get("x-cipher-session") or vault_instance.create_session()
     upstream_mode = _resolve_upstream_url(request.headers.get("x-cipher-upstream", "ollama"))
+    mask_mode = request.headers.get("x-cipher-mask-mode", body.get("mask_mode", "token"))
     should_demask = request.headers.get("x-cipher-demask", "true").lower() != "false"
 
     modified_messages = []
@@ -217,7 +221,7 @@ async def standard_openai_proxy(request: Request):
                                 media_type="application/json",
                             )
                         threats = detect_all_threats(txt)
-                        sanitized_txt, applied = vault_instance.mask_text(txt, threats, session_id)
+                        sanitized_txt, applied = vault_instance.mask_text(txt, threats, session_id, mode=mask_mode)
                         total_masked += len(applied)
                         outbound_preview_parts.append(sanitized_txt)
                         new_parts.append({**part, "text": sanitized_txt})
@@ -236,7 +240,7 @@ async def standard_openai_proxy(request: Request):
                         media_type="application/json",
                     )
                 threats = detect_all_threats(txt)
-                sanitized_content, applied = vault_instance.mask_text(txt, threats, session_id)
+                sanitized_content, applied = vault_instance.mask_text(txt, threats, session_id, mode=mask_mode)
                 total_masked += len(applied)
                 outbound_preview_parts.append(sanitized_content)
                 modified_messages.append({**msg, "content": sanitized_content})

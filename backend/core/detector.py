@@ -3,14 +3,16 @@ from typing import Dict, Any, List
 from .entropy import scan_high_entropy_tokens
 from .regex_rules import scan_regex_entities
 from .context_nlp import scan_contextual_nlp_entities
+from .bangla_dlp import scan_bangla_entities
 
 
 def detect_all_threats(text: str) -> List[Dict[str, Any]]:
     """
     Unified multi-layer threat & PII detector combining:
       1. Deterministic Regex + Checksums & Fintech KYC (Luhn, IBAN, e-TIN, BD NID/Phone, API Keys)
-      2. Contextual NLP NER (Passphrases, CVV/PIN, Person Names, Medical PHI, SSN, Internal IPs)
-      3. Shannon Entropy Secret Radar (H >= 4.3)
+      2. Native Bangla (০-৯) & Banglish Cognitive DLP (MFS PIN/OTP, Bangla NID/Phone/Account/Name)
+      3. Contextual NLP NER (Passphrases, CVV/PIN, Person Names, Medical PHI, SSN, Internal IPs)
+      4. Shannon Entropy Secret Radar (H >= 4.3)
     Deduplicates overlapping spans by preferring higher confidence and longer match.
     """
     if not text or not text.strip():
@@ -18,6 +20,7 @@ def detect_all_threats(text: str) -> List[Dict[str, Any]]:
 
     candidates: List[Dict[str, Any]] = []
     candidates.extend(scan_regex_entities(text))
+    candidates.extend(scan_bangla_entities(text))
     candidates.extend(scan_contextual_nlp_entities(text))
 
     entropy_matches = scan_high_entropy_tokens(text, entropy_threshold=4.3)

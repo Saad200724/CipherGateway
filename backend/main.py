@@ -1,9 +1,10 @@
 import os
 import io
+import socket
 import sys
 import time
 import base64
-from typing import Optional
+from typing import Optional, List
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, UploadFile, File, HTTPException, Response, Request
 from fastapi.responses import HTMLResponse, FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -59,6 +60,7 @@ class ProcessPromptBody(BaseModel):
     text: Optional[str] = Field(None, description="Alternate text key")
     upstream_target: Optional[str] = Field("mock", description="Upstream model target")
     model: Optional[str] = Field("qwen2.5-coder:7b", description="Model name")
+    mask_mode: Optional[str] = Field("token", description="Masking mode: 'token' or 'synthetic'")
 
 @app.get("/api/hardware/mode")
 async def get_hardware_mode():
@@ -91,7 +93,8 @@ async def process_prompt_alias(body: ProcessPromptBody):
     req = InterceptRequest(
         prompt=input_text,
         upstream_target=body.upstream_target or "mock",
-        model=body.model or "qwen2.5-coder:7b"
+        model=body.model or "qwen2.5-coder:7b",
+        mask_mode=body.mask_mode or "token",
     )
     result = await intercept_inspect(req)
     token_map = vault_instance.get_token_map(result.session_id)
@@ -257,6 +260,145 @@ def _generate_sample_screenshot_bytes() -> bytes:
 async def gateway_sample_screenshot():
     """Returns a dynamically generated VS Code .env & terminal screenshot PNG for 1-click demos."""
     return Response(content=_generate_sample_screenshot_bytes(), media_type="image/png")
+
+
+def _generate_sample_qr_nid_bytes() -> bytes:
+    """
+    Generates a synthetic Bangladesh Smart NID JPEG with an embedded 21x21 QR Code
+    AND real EXIF GPS/Device metadata for testing Optical Privacy 2.0 (QR + EXIF GPS Stripper).
+    """
+    w, h = 760, 440
+    img = Image.new("RGB", (w, h), (236, 244, 240))
+    draw = ImageDraw.Draw(img)
+    draw.rounded_rectangle([(24, 24), (w - 24, h - 24)], radius=20, fill=(248, 252, 250), outline=(16, 185, 129), width=3)
+    draw.rectangle([(24, 24), (w - 24, 96)], fill=(11, 43, 38))
+
+    font_hdr = _load_font(22)
+    font_sub = _load_font(16)
+    font_val = _load_font(22)
+    draw.text((48, 44), "BANGLADESH SMART NATIONAL ID (SAMPLE)", fill=(218, 241, 222), font=font_hdr)
+    draw.text((48, 128), "Name: Md. Rahim Uddin", fill=(15, 23, 42), font=font_val)
+    draw.text((48, 178), "Date of Birth: 14 Aug 1994", fill=(51, 65, 85), font=font_sub)
+    draw.text((48, 226), "NID No: 1994123456789", fill=(15, 23, 42), font=font_val)
+    draw.text((48, 282), "Mobile: 01711223344", fill=(15, 23, 42), font=font_val)
+    draw.text((48, 344), "EMBEDDED EXIF GPS: 23.8103 N, 90.4125 E", fill=(100, 116, 139), font=font_sub)
+
+    # Draw crisp 21x21 QR Code with 3 authentic 7x7 (1:1:3:1:1) finder squares + payload modules
+    qr_x0, qr_y0, mod = 500, 135, 9
+    draw.rectangle([(qr_x0 - 8, qr_y0 - 8), (qr_x0 + 21 * mod + 8, qr_y0 + 21 * mod + 8)], fill=(255, 255, 255))
+
+    def _draw_finder(col_off: int, row_off: int):
+        x = qr_x0 + col_off * mod
+        y = qr_y0 + row_off * mod
+        draw.rectangle([(x, y), (x + 7 * mod - 1, y + 7 * mod - 1)], fill=(0, 0, 0))
+        draw.rectangle([(x + mod, y + mod), (x + 6 * mod - 1, y + 6 * mod - 1)], fill=(255, 255, 255))
+        draw.rectangle([(x + 2 * mod, y + 2 * mod), (x + 5 * mod - 1, y + 5 * mod - 1)], fill=(0, 0, 0))
+
+    _draw_finder(0, 0)
+    _draw_finder(14, 0)
+    _draw_finder(0, 14)
+
+    for r in range(21):
+        for c in range(21):
+            in_tl = r < 8 and c < 8
+            in_tr = r < 8 and c >= 13
+            in_bl = r >= 13 and c < 8
+            if in_tl or in_tr or in_bl:
+                continue
+            if ((r * 7 + c * 11) % 3 == 0) or (r == 6 and c % 2 == 0) or (c == 6 and r % 2 == 0):
+                px = qr_x0 + c * mod
+                py = qr_y0 + r * mod
+                draw.rectangle([(px, py), (px + mod - 1, py + mod - 1)], fill=(0, 0, 0))
+
+    exif = Image.Exif()
+    exif[271] = "CipherPhone Demo Cam"
+    exif[272] = "S24 Ultra"
+    exif[34853] = {1: "N", 2: (23, 48, 37), 3: "E", 4: (90, 24, 45)}
+
+    buf = io.BytesIO()
+    img.save(buf, format="JPEG", quality=95, exif=exif.tobytes())
+    return buf.getvalue()
+
+
+@app.get("/api/gateway/sample-qr-nid")
+async def gateway_sample_qr_nid():
+    """Returns a dynamically generated Smart NID JPEG with QR Code + EXIF GPS metadata."""
+    return Response(content=_generate_sample_qr_nid_bytes(), media_type="image/jpeg")
+
+
+@app.get("/api/gateway/sample-pdf")
+async def gateway_sample_pdf():
+    """Returns a dynamically generated Confidential KYC PDF in RAM for instant booth demos."""
+    from core.pdf_sanitizer import generate_sample_confidential_pdf
+    return Response(
+        content=generate_sample_confidential_pdf(),
+        media_type="application/pdf",
+        headers={"Content-Disposition": "inline; filename=sample_kyc_dossier.pdf"},
+    )
+
+
+@app.post("/api/gateway/process-pdf")
+async def gateway_process_pdf(file: UploadFile = File(...)):
+    """
+    2-Stage Zero-Disk Multi-Page PDF Redactor:
+      - Extracts & screens text streams for embedded prompt injections (HTTP 403).
+      - Renders pages in RAM, black-boxes PANs/NIDs/Keys/QR codes, and returns clean PDF + Page-1 preview.
+    """
+    from core.pdf_sanitizer import sanitize_pdf_in_memory
+
+    raw_bytes = await file.read()
+    if not raw_bytes:
+        raise HTTPException(status_code=400, detail="Empty PDF file received.")
+    if len(raw_bytes) > 8 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="PDF exceeds 8 MB in-memory DLP limit.")
+
+    filename = file.filename or "document.pdf"
+    try:
+        res = await sanitize_pdf_in_memory(raw_bytes, filename=filename)
+    except ValueError as ve:
+        raise HTTPException(status_code=400, detail=str(ve))
+
+    if res["status"] == "BLOCKED":
+        telemetry_hub.record_wiretap(
+            channel=f"PDF_GATEWAY ({filename})",
+            sanitized_payload=f"[HTTP 403 QUARANTINED] {res['reason']}",
+            metadata={"status": "BLOCKED"},
+        )
+        await telemetry_hub.record_event(
+            event_type="INJECTION_BLOCKED",
+            details={"filename": filename, "status": "BLOCKED", "action": "PDF_QUARANTINED"},
+            latency_ms=res["latency_ms"],
+        )
+        raise HTTPException(status_code=403, detail=res)
+
+    threats = res["detected_threats"]
+    cats = sorted({t.get("category", "PII") for t in threats})
+    telemetry_hub.record_wiretap(
+        channel=f"PDF_GATEWAY ({filename})",
+        sanitized_payload=f"[PDF REDACTED IN RAM] {res['page_count']}p · {res['redaction_count']} regions ({', '.join(cats) or 'CLEAN'})",
+        metadata={"status": res["status"], "redaction_count": res["redaction_count"]},
+    )
+    await telemetry_hub.record_event(
+        event_type="IMAGE_OPTICAL_PII_REDACTED" if threats else "FILE_SCANNED_CLEAN",
+        details={
+            "filename": filename,
+            "status": res["status"],
+            "redaction_count": res["redaction_count"],
+            "threats": [t.get("description", t.get("category", "")) for t in threats],
+        },
+        latency_ms=res["latency_ms"],
+    )
+
+    return {
+        "status": res["status"],
+        "filename": filename,
+        "page_count": res["page_count"],
+        "redaction_count": res["redaction_count"],
+        "detected_threats": threats,
+        "preview_png_base64": res["preview_png_base64"],
+        "redacted_pdf_base64": res["redacted_pdf_base64"],
+        "latency_ms": res["latency_ms"],
+    }
 
 
 MAX_TEXT_FILE_BYTES = 2 * 1024 * 1024
@@ -496,6 +638,65 @@ async def gateway_clipboard_toggle(state: str):
     raise HTTPException(status_code=400, detail="Invalid clipboard state. Use 'on' or 'off'.")
 
 
+class WarRoomEventBody(BaseModel):
+    device_name: str = Field("Android-CipherShield", description="Source device label")
+    event_type: str = Field("PII_MASKED", description="Telemetry event type")
+    channel: str = Field("MOBILE_SENTINEL", description="Source channel")
+    sanitized_payload: str = Field("", description="Sanitized-only preview (never raw secrets)")
+    mask_count: int = 0
+    redaction_count: int = 0
+    risk_score: float = 0.0
+    threats: List[str] = Field(default_factory=list)
+    latency_ms: float = 0.5
+
+
+def get_lan_ipv4() -> str:
+    """Discovers the active Wi-Fi/Hotspot LAN IPv4 address for multi-device War-Room demos."""
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.settimeout(0.2)
+        s.connect(("8.8.8.8", 80))
+        ip = s.getsockname()[0]
+        s.close()
+        if ip and not ip.startswith("127."):
+            return ip
+    except Exception:
+        pass
+    try:
+        ip = socket.gethostbyname(socket.gethostname())
+        if ip and not ip.startswith("127."):
+            return ip
+    except Exception:
+        pass
+    return "127.0.0.1"
+
+
+@app.post("/api/warroom/ingest")
+async def warroom_ingest(body: WarRoomEventBody):
+    """Receives live sanitized-only telemetry pushed from Android/Mobile Shield into the PC SOC War-Room."""
+    telemetry_hub.record_wiretap(
+        channel=f"[{body.device_name}] {body.channel}",
+        sanitized_payload=body.sanitized_payload,
+        metadata={"mask_count": body.mask_count, "device": body.device_name},
+    )
+    await telemetry_hub.record_event(
+        event_type=body.event_type,
+        details={
+            "mask_count": body.mask_count,
+            "redaction_count": body.redaction_count,
+            "risk_score": body.risk_score,
+            "threats": body.threats,
+            "channel": body.device_name,
+        },
+        latency_ms=body.latency_ms,
+    )
+    return {
+        "status": "SYNCED",
+        "total_leaks_prevented": telemetry_hub.metrics["total_leaks_prevented"],
+        "chain_links": len(telemetry_hub.audit_chain),
+    }
+
+
 @app.get("/api/status")
 async def api_status():
     hw = hardware_scaler.get_hardware_status()
@@ -503,6 +704,7 @@ async def api_status():
         "service": "CipherGateway Enterprise",
         "tagline": "Zero-Trust Context Masking & Threat Interception Engine ('HTTPS for AI')",
         "status": "ONLINE",
+        "lan_warroom_url": f"http://{get_lan_ipv4()}:8000",
         "hardware_engine": hw,
         "timestamp": time.time(),
         "endpoints": {
@@ -530,6 +732,7 @@ async def health_check():
     hw = hardware_scaler.get_hardware_status()
     return {
         "status": "healthy",
+        "lan_warroom_url": f"http://{get_lan_ipv4()}:8000",
         "engine_mode": hw["mode"],
         "engine_desc": hw["engine"],
         "active_telemetry_listeners": len(telemetry_hub.active_connections),
