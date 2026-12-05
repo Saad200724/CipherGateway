@@ -536,20 +536,26 @@
                 class="w-full p-4 rounded-2xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-pine-900 focus:ring-4 focus:ring-pine-100 text-sm font-mono text-slate-900 placeholder:text-slate-400 transition-all resize-none outline-none leading-relaxed break-words"></textarea>
             </div>
 
-            <!-- Target Selector (Segmented Pill) -->
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80">
-              <span class="text-xs font-bold text-slate-700 uppercase tracking-wide">
-                Target AI Pipeline:
-              </span>
-              <div class="flex items-center gap-1.5 bg-slate-200/70 p-1 rounded-xl text-xs font-semibold">
-                <label class="flex items-center gap-1.5 cursor-pointer px-3 py-1.5 rounded-lg transition-all has-[:checked]:bg-white has-[:checked]:text-pine-900 has-[:checked]:shadow-sm text-slate-600">
-                  <input type="radio" name="upstreamTarget" value="mock" checked class="hidden">
-                  <span>Zero-Latency Mock</span>
+            <!-- Target Selector & Ghost Twin Mode (Actual Real Providers) -->
+            <div class="flex flex-col gap-2.5 p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="text-xs font-bold text-slate-700 uppercase tracking-wide">
+                  Target AI Pipeline:
+                </span>
+                <label class="flex items-center gap-1.5 text-xs font-semibold text-pine-900 cursor-pointer">
+                  <input type="checkbox" id="chkGhostTwinSoc" class="rounded accent-emerald-600">
+                  <span>Ghost Twin Mode</span>
                 </label>
-                <label class="flex items-center gap-1.5 cursor-pointer px-3 py-1.5 rounded-lg transition-all has-[:checked]:bg-white has-[:checked]:text-pine-900 has-[:checked]:shadow-sm text-slate-600">
-                  <input type="radio" name="upstreamTarget" value="ollama" class="hidden">
-                  <span>Ollama (Qwen2.5)</span>
-                </label>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <select id="upstreamProviderSoc" class="px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs font-semibold text-slate-800">
+                  <option value="vault_only">Offline Vault (Copy Safe Prompt)</option>
+                  <option value="ollama">Local Ollama (:11434)</option>
+                  <option value="gemini">Google Gemini API</option>
+                  <option value="openai">OpenAI API</option>
+                  <option value="groq">Groq API</option>
+                </select>
+                <input type="password" id="upstreamApiKeySoc" placeholder="Optional API Key (held in RAM only)" class="px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs font-mono text-slate-800">
               </div>
             </div>
 
@@ -655,9 +661,12 @@
                     <i data-lucide="lock" class="w-4 h-4 text-pine-700"></i>
                     Stage 2: Sanitized (Cloud Safe)
                   </span>
-                  <span id="tokensShieldedCount" class="text-[11px] font-mono font-bold text-pine-900 bg-pine-100 px-2 py-0.5 rounded-full border border-pine-300">
-                    0 Tokens Injected
-                  </span>
+                  <div class="flex items-center gap-1.5">
+                    <button onclick="copySafeStage2()" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white border border-pine-300 text-pine-900 hover:bg-pine-100">Copy Safe</button>
+                    <span id="tokensShieldedCount" class="text-[11px] font-mono font-bold text-pine-900 bg-pine-100 px-2 py-0.5 rounded-full border border-pine-300">
+                      0 Tokens Injected
+                    </span>
+                  </div>
                 </div>
                 <div id="stage2Sanitized" class="custom-scrollbar text-xs font-mono text-pine-900 min-h-[95px] max-h-[140px] overflow-y-auto leading-relaxed whitespace-pre-wrap break-words p-3 rounded-xl bg-white border border-pine-300/60 shadow-sm">
                   [Zero-Knowledge tokens will appear here...]
@@ -716,6 +725,11 @@
               <div id="vaultTokensList" class="custom-scrollbar text-xs font-mono text-slate-600 flex flex-wrap gap-2 max-h-[85px] overflow-y-auto">
                 <span class="text-slate-400 italic">No sensitive tokens currently registered in active RAM.</span>
               </div>
+              <div class="pt-2 mt-1 border-t border-slate-200/80 flex flex-col sm:flex-row gap-2">
+                <input id="externalDemaskInput" type="text" placeholder="Paste reply from ChatGPT/Gemini tab to restore real values in RAM..." class="flex-1 px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-mono text-slate-800">
+                <button onclick="demaskExternalSoc()" class="px-3 py-1.5 rounded-xl bg-pine-900 hover:bg-pine-800 text-pine-100 text-xs font-bold">De-Mask in RAM</button>
+              </div>
+              <div id="externalDemaskResult" class="hidden text-xs font-mono bg-white border border-emerald-200 rounded-xl p-2.5 text-slate-800 whitespace-pre-wrap"></div>
             </div>
 
           </div>
@@ -740,20 +754,27 @@
               </div>
             </div>
 
-            <div class="flex flex-wrap items-center gap-3">
-              <button id="sampleCardBtn" onclick="testSampleCreditCard()" class="px-4 py-2.5 rounded-2xl bg-pine-900 hover:bg-pine-800 text-pine-100 text-xs font-extrabold transition shadow-md shadow-pine-900/20 flex items-center gap-2">
-                <i data-lucide="credit-card" class="w-4 h-4 text-pine-100"></i>
-                <span>1-Click Test Sample Credit Card</span>
-              </button>
-              <button id="sampleScreenshotBtn" onclick="testSampleScreenshot()" class="px-4 py-2.5 rounded-2xl bg-pine-100 hover:bg-pine-200/70 border border-pine-300 text-pine-900 text-xs font-extrabold transition shadow-sm flex items-center gap-2">
-                <i data-lucide="terminal-square" class="w-4 h-4 text-pine-900"></i>
-                <span>1-Click Test .env Screenshot</span>
-              </button>
-              <label for="visionUploadInput" class="cursor-pointer px-4 py-2.5 rounded-2xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-bold transition flex items-center gap-2">
-                <i data-lucide="upload" class="w-4 h-4 text-slate-500"></i>
-                <span>Upload Custom Image / ID / Card</span>
+            <div class="flex flex-wrap items-center gap-2.5">
+              <label for="visionUploadInput" class="cursor-pointer px-4 py-2.5 rounded-2xl bg-pine-900 hover:bg-pine-800 text-pine-100 text-xs font-extrabold transition shadow-md shadow-pine-900/20 flex items-center gap-2">
+                <i data-lucide="upload" class="w-4 h-4 text-pine-100"></i>
+                <span>Upload &amp; Redact Image</span>
               </label>
               <input id="visionUploadInput" type="file" accept="image/*" class="hidden" onchange="handleVisionFileSelect(event)">
+
+              <label for="pdfUploadInput" class="cursor-pointer px-4 py-2.5 rounded-2xl bg-pine-100 hover:bg-pine-200/70 border border-pine-300 text-pine-900 text-xs font-extrabold transition shadow-sm flex items-center gap-2">
+                <i data-lucide="file-text" class="w-4 h-4 text-pine-900"></i>
+                <span>Upload &amp; Redact PDF</span>
+              </label>
+              <input id="pdfUploadInput" type="file" accept="application/pdf,.pdf" class="hidden" onchange="handlePdfFileSelect(event)">
+
+              <button onclick="downloadSafeVisionOutput()" class="px-3.5 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold transition flex items-center gap-1.5">
+                <i data-lucide="download" class="w-4 h-4"></i>
+                <span>Download Safe PNG / PDF</span>
+              </button>
+
+              <button id="sampleCardBtn" onclick="testSampleCreditCard()" class="px-3 py-2 rounded-2xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-bold transition">Test Card</button>
+              <button onclick="testSampleQrNid()" class="px-3 py-2 rounded-2xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-bold transition">Test Smart NID+QR+GPS</button>
+              <button id="sampleScreenshotBtn" onclick="testSampleScreenshot()" class="px-3 py-2 rounded-2xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-bold transition">Test .env Shot</button>
             </div>
 
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -1036,7 +1057,9 @@
       btn.disabled = true;
       btn.innerHTML = `<span class="animate-spin inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full mr-2"></span> INTERCEPTING...`;
 
-      const upstream = document.querySelector('input[name="upstreamTarget"]:checked').value;
+      const upstream = document.getElementById("upstreamProviderSoc")?.value || "vault_only";
+      const apiKey = document.getElementById("upstreamApiKeySoc")?.value?.trim() || "";
+      const maskMode = document.getElementById("chkGhostTwinSoc")?.checked ? "synthetic" : "token";
 
       try {
         const response = await fetch('/api/gateway/intercept', {
@@ -1045,6 +1068,8 @@
           body: JSON.stringify({
             prompt: input,
             upstream_target: upstream,
+            mask_mode: maskMode,
+            api_key: apiKey || null,
             model: "qwen2.5-coder:7b"
           })
         });
@@ -1100,6 +1125,7 @@
       document.getElementById("stage1Raw").innerHTML = highlightedRaw;
 
       // Render Stage 2 (Sanitized with token badges)
+      window.__lastSocSanitized = data.sanitized_prompt || "";
       let highlightedSanitized = escapeHtml(data.sanitized_prompt);
       const tokenRegex = /{{CIPHER_[A-Z0-9_]+}}/g;
       highlightedSanitized = highlightedSanitized.replace(tokenRegex, (match) => {
@@ -1232,6 +1258,88 @@
       term.scrollTop = term.scrollHeight;
     }
 
+    async function copySafeStage2() {
+      const txt = window.__lastSocSanitized || document.getElementById("stage2Sanitized")?.innerText || "";
+      if (txt) await navigator.clipboard.writeText(txt).catch(() => {});
+    }
+
+    async function demaskExternalSoc() {
+      const raw = document.getElementById("externalDemaskInput")?.value || "";
+      const outEl = document.getElementById("externalDemaskResult");
+      if (!raw.trim() || !outEl) return;
+      const res = await fetch("/api/demask-any", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: raw })
+      });
+      const data = await res.json();
+      outEl.classList.remove("hidden");
+      outEl.textContent = `[RESTORED ${data.restored_count || 0} VALUES IN RAM]\n${data.demasked_text || raw}`;
+    }
+
+    let lastRedactedPngBase64 = "";
+    let lastRedactedPdfBase64 = "";
+    let lastRedactedArtifactName = "cipher_safe";
+
+    async function testSampleQrNid() {
+      const res = await fetch("/api/gateway/sample-qr-nid");
+      if (!res.ok) return;
+      await inspectVisionBlob(await res.blob(), "sample_smart_nid_qr_gps.jpg");
+    }
+
+    async function handlePdfFileSelect(event) {
+      const file = event.target.files?.[0];
+      event.target.value = "";
+      if (!file) return;
+      const statusBadge = document.getElementById("visionStatusBadge");
+      const latencyBadge = document.getElementById("visionLatencyBadge");
+      const redactedCountEl = document.getElementById("visionRedactedCount");
+      const origBox = document.getElementById("visionOriginalBox");
+      const redBox = document.getElementById("visionRedactedBox");
+      const logBox = document.getElementById("visionThreatsLog");
+      statusBadge.innerText = "REDACTING PDF IN RAM...";
+      const fd = new FormData();
+      fd.append("file", file, file.name);
+      const res = await fetch("/api/gateway/process-pdf", { method: "POST", body: fd });
+      const data = await res.json();
+      if (!res.ok) {
+        statusBadge.innerText = "PDF BLOCKED";
+        logBox.textContent = JSON.stringify(data.detail || data);
+        return;
+      }
+      lastRedactedPdfBase64 = data.redacted_pdf_base64 || "";
+      lastRedactedPngBase64 = data.preview_png_base64 || "";
+      lastRedactedArtifactName = `safe_${file.name}`;
+      latencyBadge.innerText = `${Number(data.latency_ms || 0).toFixed(2)} ms`;
+      redactedCountEl.innerText = `${data.page_count}p · ${data.redaction_count} Boxes`;
+      statusBadge.innerText = `PDF REDACTED (${data.redaction_count})`;
+      origBox.innerHTML = `<div class="p-4 text-xs font-mono text-slate-600">PDF Loaded: ${escapeHtml(file.name)} (${data.page_count} pages)</div>`;
+      if (lastRedactedPngBase64) {
+        redBox.innerHTML = `<img src="data:image/png;base64,${lastRedactedPngBase64}" class="max-h-[210px] w-auto rounded-lg object-contain">`;
+      }
+      logBox.innerHTML = `<strong>PDF REDACTED:</strong> ${(data.detected_threats || []).map(t => `[${t.category}]`).join(" · ") || "Clean"} — click Download Safe PNG / PDF!`;
+      refreshWiretap();
+    }
+
+    function downloadSafeVisionOutput() {
+      if (lastRedactedPdfBase64) {
+        const bin = atob(lastRedactedPdfBase64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+        a.download = lastRedactedArtifactName.endsWith(".pdf") ? lastRedactedArtifactName : `${lastRedactedArtifactName}.pdf`;
+        a.click();
+        return;
+      }
+      if (lastRedactedPngBase64) {
+        const a = document.createElement("a");
+        a.href = `data:image/png;base64,${lastRedactedPngBase64}`;
+        a.download = lastRedactedArtifactName.endsWith(".png") ? lastRedactedArtifactName : `${lastRedactedArtifactName}.png`;
+        a.click();
+      }
+    }
+
     // Optical Vision DLP & Card Redaction Lab handlers
     async function testSampleCreditCard() {
       playTone(580, 0.08, "triangle");
@@ -1302,6 +1410,9 @@
         }
 
         playTone(880, 0.12, "sine");
+        lastRedactedPdfBase64 = "";
+        lastRedactedPngBase64 = data.redacted_base64 || "";
+        lastRedactedArtifactName = `safe_${filename || "image"}.png`;
         redBox.innerHTML = `<img src="data:image/png;base64,${data.redacted_base64}" alt="Redacted output image" class="max-h-[210px] w-auto rounded-lg object-contain">`;
         redactedCountEl.innerText = `${data.redaction_count} Black-Box${data.redaction_count === 1 ? "" : "es"}`;
 

@@ -55,6 +55,13 @@ HOTKEY_SHIELD_INPUT = 101
 HOTKEY_DEMASK_REPLY = 102
 HOTKEY_REDACT_CLIP_IMG = 103
 
+ACTIVE_MASK_MODE: str = "token"
+
+
+def set_active_mask_mode(mode: str) -> None:
+    global ACTIVE_MASK_MODE
+    ACTIVE_MASK_MODE = "synthetic" if str(mode).strip().lower() == "synthetic" else "token"
+
 TARGET_APP_HINTS: Dict[str, str] = {
     "chatgpt": "ChatGPT Desktop",
     "claude": "Claude Desktop",
@@ -199,7 +206,7 @@ def shield_active_input_box(app_label: Optional[str] = None) -> Tuple[str, int]:
         return f"Verified Clean in {target} (0 secrets)", 0
 
     sid = vault_instance.create_session()
-    sanitized, applied = vault_instance.mask_text(raw_text, threats, sid)
+    sanitized, applied = vault_instance.mask_text(raw_text, threats, sid, mode=ACTIVE_MASK_MODE)
     dt_ms = round((time.perf_counter() - t0) * 1000, 2)
     if applied and sanitized != raw_text:
         _write_clipboard_text(sanitized)
@@ -223,25 +230,19 @@ def shield_active_input_box(app_label: Optional[str] = None) -> Tuple[str, int]:
 
 
 def demask_highlighted_reply(app_label: Optional[str] = None) -> Tuple[str, int, str]:
-    """Copies highlighted text containing {{CIPHER_*}} tokens and restores real values in RAM."""
+    """Copies highlighted text containing {{CIPHER_*}} tokens or Ghost Twins and restores real values in RAM."""
     target = app_label or get_foreground_app_label()
     _send_key_combo(VK_CONTROL, VK_C)
     time.sleep(0.09)
     raw = _read_clipboard_text() or ""
-    if "{{CIPHER_" not in raw:
-        return "No {{CIPHER_*}} tokens found in selection.", 0, raw
+    if not raw.strip():
+        return "No text selected for de-masking.", 0, raw
 
-    restored = raw
-    restored_count = 0
-    for sid in reversed(list(vault_instance._vault.keys())):
-        tmap = vault_instance.get_token_map(sid)
-        for tok, real_val in tmap.items():
-            if tok in restored:
-                restored = restored.replace(tok, real_val)
-                restored_count += 1
+    restored, restored_count = vault_instance.demask_any_session(raw)
     if restored_count > 0:
         _write_clipboard_text(restored)
-    return f"Restored {restored_count} tokens from RAM ({target})", restored_count, restored
+        return f"Restored {restored_count} items from RAM ({target})", restored_count, restored
+    return "No active tokens or Ghost Twins matched in RAM.", 0, raw
 
 
 def redact_clipboard_image() -> Tuple[bool, str, Optional[bytes], Optional[bytes], list, float]:
@@ -347,3 +348,127 @@ class GlobalHotkeyManager:
             except Exception:
                 pass
         self.active = False
+
+
+class WindowsAutoScreenshotGuard:
+    """
+    Zero-Effort Automatic Windows Screenshot Guard:
+    Watches Win+Shift+S clipboard image captures AND Pictures/Screenshots folders
+    so sensitive cards, NIDs, .env keys, or QR codes are automatically black-boxed in RAM.
+    """
+
+    def __init__(self, on_status: Optional[Callable[[str, bool], None]] = None):
+        self.on_status = on_status
+        self.enabled: bool = False
+        self._thread: Optional[threading.Thread] = None
+        self._last_clip_seq: int = 0
+        self._last_written_seq: int = -1
+        self._processed_files: set = set()
+
+    def start(self) -> None:
+        if self.enabled:
+            return
+        self.enabled = True
+        try:
+            self._last_clip_seq = int(user32.GetClipboardSequenceNumber())
+        except Exception:
+            self._last_clip_seq = 0
+        self._thread = threading.Thread(target=self._run_loop, daemon=True, name="CipherWinAutoShot")
+        self._thread.start()
+
+    def stop(self) -> None:
+        self.enabled = False
+
+    def _emit(self, msg: str, is_alert: bool = False) -> None:
+        if self.on_status:
+            try:
+                self.on_status(msg, is_alert)
+            except Exception:
+                pass
+
+    @staticmethod
+    def _screenshot_dirs():
+        home = os.path.expanduser("~")
+        return [
+            os.path.join(home, "Pictures", "Screenshots"),
+            os.path.join(home, "OneDrive", "Pictures", "Screenshots"),
+        ]
+
+    def _run_loop(self) -> None:
+        while self.enabled:
+            try:
+                seq = int(user32.GetClipboardSequenceNumber())
+                if seq != self._last_clip_seq and seq != self._last_written_seq:
+                    self._last_clip_seq = seq
+                    clip_obj = ImageGrab.grabclipboard()
+                    if isinstance(clip_obj, Image.Image):
+                        buf = io.BytesIO()
+                        clip_obj.convert("RGB").save(buf, format="PNG")
+                        blk, _rsn, out_b, threats = asyncio.run(
+                            process_image_in_memory(buf.getvalue(), filename="win_snip_clipboard.png")
+                        )
+                        if not blk and threats and out_b:
+                            if write_png_bytes_to_clipboard(out_b):
+                                self._last_written_seq = int(user32.GetClipboardSequenceNumber())
+                                self._last_clip_seq = self._last_written_seq
+                            telemetry_hub.record_wiretap(
+                                "WIN_AUTO_SCREENSHOT",
+                                f"[CLIPBOARD REDACTED] {len(threats)} regions black-boxed before Ctrl+V",
+                                {"redaction_count": len(threats)},
+                            )
+                            asyncio.run(
+                                telemetry_hub.record_event(
+                                    "IMAGE_OPTICAL_PII_REDACTED",
+                                    {"redaction_count": len(threats), "channel": "WIN_CLIP_SCREENSHOT"},
+                                    0.0,
+                                )
+                            )
+                            self._emit(f"Auto-Redacted Clipboard Screenshot ({len(threats)})!", False)
+            except Exception:
+                pass
+
+            # Watch Screenshots folders for recent captures (modified within last 15s)
+            now = time.time()
+            for folder in self._screenshot_dirs():
+                if not os.path.isdir(folder):
+                    continue
+                try:
+                    for name in os.listdir(folder):
+                        low = name.lower()
+                        if not (low.endswith(".png") or low.endswith(".jpg") or low.endswith(".jpeg")):
+                            continue
+                        full = os.path.join(folder, name)
+                        if not os.path.isfile(full):
+                            continue
+                        st = os.stat(full)
+                        if now - st.st_mtime > 15.0:
+                            continue
+                        key = (full, st.st_size)
+                        if key in self._processed_files:
+                            continue
+                        self._processed_files.add(key)
+                        with open(full, "rb") as f:
+                            raw = f.read()
+                        blk, _rsn, out_b, threats = asyncio.run(process_image_in_memory(raw, filename=name))
+                        if not blk and threats and out_b:
+                            with open(full, "wb") as wf:
+                                wf.write(out_b)
+                            new_st = os.stat(full)
+                            self._processed_files.add((full, new_st.st_size))
+                            telemetry_hub.record_wiretap(
+                                "WIN_FOLDER_SCREENSHOT",
+                                f"[IN-PLACE REDACTED] {name} ({len(threats)} boxes)",
+                                {"redaction_count": len(threats)},
+                            )
+                            asyncio.run(
+                                telemetry_hub.record_event(
+                                    "IMAGE_OPTICAL_PII_REDACTED",
+                                    {"redaction_count": len(threats), "filename": name},
+                                    0.0,
+                                )
+                            )
+                            self._emit(f"Auto-Redacted Screenshot ({name})!", False)
+                except Exception:
+                    pass
+
+            time.sleep(0.9)

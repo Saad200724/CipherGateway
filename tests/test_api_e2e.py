@@ -2,6 +2,7 @@ import io
 import os
 import sys
 import unittest
+from pathlib import Path
 from PIL import Image, ImageDraw
 
 ROOT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
@@ -170,6 +171,59 @@ class TestCipherGatewayE2E(unittest.TestCase):
         )
         self.assertEqual(r.status_code, 200)
         self.assertEqual(r.json()["status"], "SYNCED")
+
+    def test_demask_any_and_vault_only_no_simulated(self):
+        # 1. Default /api/gateway/intercept should return clean vault_only mode (no Simulated AI Model text)
+        r = self.client.post(
+            "/api/gateway/intercept",
+            json={
+                "prompt": "Send KYC for 01711223344 and NID 1994123456789",
+                "upstream_target": "vault_only",
+            },
+        )
+        self.assertEqual(r.status_code, 200)
+        data = r.json()
+        self.assertNotIn("01711223344", data["sanitized_prompt"])
+        self.assertNotIn("Simulated", data["raw_ai_response"] or "")
+        self.assertNotIn("Simulated", data["demasked_response"] or "")
+
+        # 2. Cross-session /api/demask-any must restore both standard tokens and Ghost Twins
+        r_dm = self.client.post(
+            "/api/demask-any",
+            json={"text": f"Confirmed: {data['sanitized_prompt']}"},
+        )
+        self.assertEqual(r_dm.status_code, 200)
+        dm_data = r_dm.json()
+        self.assertGreaterEqual(dm_data["restored_count"], 2)
+        self.assertIn("01711223344", dm_data["demasked_text"])
+        self.assertIn("1994123456789", dm_data["demasked_text"])
+
+        # 3. Ghost Twin mode + cross-session demask
+        r_gt = self.client.post(
+            "/api/process",
+            json={
+                "prompt": "Call 01819223344",
+                "upstream_target": "vault_only",
+                "mask_mode": "synthetic",
+            },
+        )
+        self.assertEqual(r_gt.status_code, 200)
+        gt_san = r_gt.json()["sanitized_prompt"]
+        self.assertNotIn("01819223344", gt_san)
+        self.assertNotIn("{{CIPHER_", gt_san)
+        r_gt_dm = self.client.post("/api/demask-any", json={"text": f"Callback queued for {gt_san}"})
+        self.assertEqual(r_gt_dm.status_code, 200)
+        self.assertIn("01819223344", r_gt_dm.json()["demasked_text"])
+
+    def test_public_web_app_has_real_engines_and_no_demo_stubs(self):
+        docs_html = Path(__file__).resolve().parents[1] / "docs" / "index.html"
+        content = docs_html.read_text(encoding="utf-8")
+        self.assertIn("Tesseract", content)
+        self.assertIn("jsQR", content)
+        self.assertIn("pdfjsLib", content)
+        self.assertNotIn("Simulate Cloud AI", content)
+        self.assertNotIn("BLACK-BOX DEMO", content)
+        self.assertNotIn("Simulated AI Model", content)
 
 
 if __name__ == "__main__":

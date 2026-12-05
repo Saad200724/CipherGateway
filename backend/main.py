@@ -58,9 +58,10 @@ app.include_router(proxy_router)
 class ProcessPromptBody(BaseModel):
     prompt: Optional[str] = Field(None, description="Prompt text")
     text: Optional[str] = Field(None, description="Alternate text key")
-    upstream_target: Optional[str] = Field("mock", description="Upstream model target")
+    upstream_target: Optional[str] = Field("vault_only", description="Upstream target: vault_only, ollama, gemini, openai, groq")
     model: Optional[str] = Field("qwen2.5-coder:7b", description="Model name")
     mask_mode: Optional[str] = Field("token", description="Masking mode: 'token' or 'synthetic'")
+    api_key: Optional[str] = Field(None, description="Optional RAM-only upstream API key")
 
 @app.get("/api/hardware/mode")
 async def get_hardware_mode():
@@ -92,9 +93,10 @@ async def process_prompt_alias(body: ProcessPromptBody):
     input_text = body.prompt or body.text or ""
     req = InterceptRequest(
         prompt=input_text,
-        upstream_target=body.upstream_target or "mock",
+        upstream_target=body.upstream_target or "vault_only",
         model=body.model or "qwen2.5-coder:7b",
         mask_mode=body.mask_mode or "token",
+        api_key=body.api_key,
     )
     result = await intercept_inspect(req)
     token_map = vault_instance.get_token_map(result.session_id)
@@ -128,7 +130,15 @@ async def demask_text_endpoint(body: DemaskBody):
     if body.session_id:
         demasked = vault_instance.demask_text(text, body.session_id)
         return {"demasked_text": demasked}
-    return {"demasked_text": text}
+    demasked, _ = vault_instance.demask_any_session(text)
+    return {"demasked_text": demasked}
+
+
+@app.post("/api/demask-any")
+async def demask_any_endpoint(body: DemaskBody):
+    """Restores {{CIPHER_*}} tokens or Ghost Synthetic Twins across any active RAM session."""
+    demasked, count = vault_instance.demask_any_session(body.text)
+    return {"demasked_text": demasked, "restored_count": count}
 
 async def _record_vision_telemetry(
     filename: str,

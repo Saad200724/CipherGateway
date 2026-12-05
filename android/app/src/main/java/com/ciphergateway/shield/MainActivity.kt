@@ -1,7 +1,10 @@
 package com.ciphergateway.shield
 
 import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ComponentName
+import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
@@ -10,6 +13,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.provider.MediaStore
 import android.provider.Settings
 import android.text.TextUtils
 import android.view.View
@@ -29,6 +33,7 @@ import com.ciphergateway.shield.core.TelemetryHub
 import com.ciphergateway.shield.core.VaultManager
 import com.ciphergateway.shield.databinding.ActivityMainBinding
 import com.ciphergateway.shield.service.CipherAccessibilityService
+import com.ciphergateway.shield.service.CloudAiClient
 import com.ciphergateway.shield.service.FloatingHudService
 import com.ciphergateway.shield.service.ShieldPreferences
 import com.ciphergateway.shield.service.TargetAiApps
@@ -56,6 +61,7 @@ class MainActivity : AppCompatActivity() {
     private var lastSanitizedFileText: String? = null
     private var lastSanitizedFilename: String? = null
     private var lastRedactedPdfFile: File? = null
+    private var selectedProvider: String = "copy_safe"
 
     private val pickImageLauncher =
         registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -322,6 +328,32 @@ class MainActivity : AppCompatActivity() {
             )
         }
 
+        val selectProvider = { provider: String ->
+            selectedProvider = provider
+            val pills = listOf(
+                "copy_safe" to binding.chipProviderCopy,
+                "gemini" to binding.chipProviderGemini,
+                "openai" to binding.chipProviderOpenAi,
+                "groq" to binding.chipProviderGroq
+            )
+            for ((key, view) in pills) {
+                val active = key == provider
+                view.setBackgroundResource(if (active) R.drawable.shape_pill_emerald else R.drawable.shape_chip)
+                view.setTextColor(
+                    ContextCompat.getColor(
+                        this,
+                        if (active) R.color.cipher_emerald_bright else R.color.cipher_text
+                    )
+                )
+            }
+            binding.etCloudApiKey.visibility = if (provider == "copy_safe") View.GONE else View.VISIBLE
+            binding.btnRunInspector.text = if (provider == "copy_safe") "Shield & Copy" else "Shield & Send"
+        }
+        binding.chipProviderCopy.setOnClickListener { selectProvider("copy_safe") }
+        binding.chipProviderGemini.setOnClickListener { selectProvider("gemini") }
+        binding.chipProviderOpenAi.setOnClickListener { selectProvider("openai") }
+        binding.chipProviderGroq.setOnClickListener { selectProvider("groq") }
+
         binding.btnRunInspector.setOnClickListener {
             val prompt = binding.etSandboxPrompt.text?.toString() ?: ""
             if (prompt.isBlank()) {
@@ -344,31 +376,96 @@ class MainActivity : AppCompatActivity() {
             val synthetic = prefs.ghostTwinMode
             val (sanitized, applied) = VaultManager.instance.maskText(prompt, threats, sid, syntheticMode = synthetic)
             val tokens = applied.map { it.token }
-            val aiRaw = if (tokens.isNotEmpty()) {
-                if (synthetic) {
-                    "Cloud AI seamlessly processed synthetic twins: $sanitized"
-                } else {
-                    "Simulated Cloud AI processed verified tokens: [${tokens.joinToString(", ")}]. Zero plaintext seen."
-                }
-            } else {
-                "Clean prompt verified safe in RAM."
-            }
-            val demasked = VaultManager.instance.demaskText(aiRaw, sid)
-            val dtMs = (System.nanoTime() - t0) / 1_000_000.0
-            TelemetryHub.instance.recordWiretap("IN_APP_SANDBOX -> CLOUD", sanitized, applied.size)
-            TelemetryHub.instance.recordEvent(
-                if (applied.isNotEmpty()) "PII_MASKED" else "CLEAN_PASSTHROUGH",
-                mapOf("mask_count" to applied.size, "tokens" to tokens, "threats" to applied.map { it.description }),
-                dtMs
-            )
+            val dtMaskMs = (System.nanoTime() - t0) / 1_000_000.0
 
+            if (selectedProvider == "copy_safe") {
+                val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText("CipherGateway Safe Prompt", sanitized))
+                TelemetryHub.instance.recordWiretap("SAFE_PROMPT -> CLIPBOARD", sanitized, applied.size)
+                TelemetryHub.instance.recordEvent(
+                    if (applied.isNotEmpty()) "PII_MASKED" else "CLEAN_PASSTHROUGH",
+                    mapOf("mask_count" to applied.size, "tokens" to tokens, "threats" to applied.map { it.description }),
+                    dtMaskMs
+                )
+                Toast.makeText(this, "Sanitized prompt copied to clipboard", Toast.LENGTH_SHORT).show()
+                binding.tvSandboxResult.text = buildString {
+                    append("[STATUS] ").append(if (applied.isNotEmpty()) "SHIELDED (${applied.size} items)" else "CLEAN")
+                    append(" · Mode: ").append(if (synthetic) "GHOST TWIN" else "TOKEN")
+                    append(" · ").append(String.format("%.2f ms", dtMaskMs)).append("\n\n")
+                    append("[SANITIZED PROMPT COPIED TO CLIPBOARD]\n").append(sanitized).append("\n\n")
+                    append("Next: Paste into ChatGPT / Gemini / Claude, copy the AI reply, then tap 'De-Mask Clip' to restore secrets in RAM.")
+                }
+                return@setOnClickListener
+            }
+
+            val apiKey = binding.etCloudApiKey.text?.toString()?.trim() ?: ""
+            if (apiKey.isEmpty()) {
+                binding.tvSandboxResult.text =
+                    "Enter your ${selectedProvider.uppercase()} API key above (RAM only) or switch to 'Copy Safe Prompt'."
+                return@setOnClickListener
+            }
+
+            binding.btnRunInspector.isEnabled = false
             binding.tvSandboxResult.text = buildString {
-                append("[STATUS] ").append(if (applied.isNotEmpty()) "SHIELDED (${applied.size} items)" else "CLEAN")
-                append(" · Mode: ").append(if (synthetic) "GHOST TWIN" else "TOKEN")
-                append(" · ").append(String.format("%.2f ms", dtMs)).append("\n\n")
-                append("[OUTBOUND TO CLOUD AI]\n").append(sanitized).append("\n\n")
-                append("[AI RAW RESPONSE]\n").append(aiRaw).append("\n\n")
-                append("[ON-DEVICE DE-MASKED OUTPUT]\n").append(demasked)
+                append("[SHIELDED LOCALLY in ").append(String.format("%.2f ms", dtMaskMs)).append("]\n")
+                append(sanitized).append("\n\nSending masked prompt to ").append(selectedProvider.uppercase()).append("...")
+            }
+
+            lifecycleScope.launch {
+                val res = withContext(Dispatchers.IO) {
+                    CloudAiClient.chatCompletion(selectedProvider, apiKey, sanitized)
+                }
+                binding.btnRunInspector.isEnabled = true
+                TelemetryHub.instance.recordWiretap("IN_APP_SANDBOX -> ${selectedProvider.uppercase()}", sanitized, applied.size)
+                TelemetryHub.instance.recordEvent(
+                    if (applied.isNotEmpty()) "PII_MASKED" else "CLEAN_PASSTHROUGH",
+                    mapOf(
+                        "mask_count" to applied.size,
+                        "tokens" to tokens,
+                        "provider" to selectedProvider,
+                        "threats" to applied.map { it.description }
+                    ),
+                    dtMaskMs
+                )
+                if (!res.ok) {
+                    binding.tvSandboxResult.text = buildString {
+                        append("[LOCAL SHIELD OK] Masked ${applied.size} items (${String.format("%.2f ms", dtMaskMs)})\n")
+                        append("[SANITIZED SENT]\n").append(sanitized).append("\n\n")
+                        append("[UPSTREAM ERROR · ${selectedProvider.uppercase()}]\n").append(res.error)
+                    }
+                    return@launch
+                }
+                val demasked = VaultManager.instance.demaskText(res.replyText, sid)
+                binding.tvSandboxResult.text = buildString {
+                    append("[STATUS] ").append(if (applied.isNotEmpty()) "SHIELDED (${applied.size} items)" else "CLEAN")
+                    append(" · ").append(res.model)
+                    append(" · Local ").append(String.format("%.2f ms", dtMaskMs))
+                    append(" + Cloud ").append(res.latencyMs).append(" ms\n\n")
+                    append("[OUTBOUND TO ${selectedProvider.uppercase()}]\n").append(sanitized).append("\n\n")
+                    append("[RAW CLOUD AI REPLY]\n").append(res.replyText).append("\n\n")
+                    append("[ON-DEVICE DE-MASKED OUTPUT]\n").append(demasked)
+                }
+            }
+        }
+
+        binding.btnDemaskClipboard.setOnClickListener {
+            val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+            val clipText = cm.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString() ?: ""
+            if (clipText.isBlank()) {
+                Toast.makeText(this, "Clipboard is empty", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            val (restored, count) = VaultManager.instance.demaskAnySession(clipText)
+            if (count > 0) {
+                cm.setPrimaryClip(ClipData.newPlainText("CipherGateway Restored Reply", restored))
+                TelemetryHub.instance.recordEvent("CLIPBOARD_DEMASKED", mapOf("restored_count" to count), 0.1)
+                Toast.makeText(this, "Restored $count item(s) to clipboard", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(this, "No active vault tokens found in clipboard", Toast.LENGTH_SHORT).show()
+            }
+            binding.tvSandboxResult.text = buildString {
+                append("[CLIPBOARD DE-MASKER] Restored: ").append(count).append(" item(s)\n\n")
+                append(restored)
             }
         }
 
@@ -480,6 +577,9 @@ class MainActivity : AppCompatActivity() {
                 Toast.LENGTH_SHORT
             ).show()
         }
+        binding.btnSaveCleanOutput.setOnClickListener {
+            saveSanitizedAssetToDownloads()
+        }
         binding.btnShareCleanOutput.setOnClickListener {
             shareSanitizedAssetToAiApp()
         }
@@ -534,7 +634,7 @@ class MainActivity : AppCompatActivity() {
             }
             val name = uri.lastPathSegment?.substringAfterLast('/') ?: "upload.txt"
             val raw = bytes.toString(Charsets.UTF_8)
-            val res = FileSanitizer.sanitizeTextFile(name, raw)
+            val res = FileSanitizer.sanitizeTextFile(name, raw, syntheticMode = prefs.ghostTwinMode)
             if (res.isBlocked) {
                 binding.tvVisionStatus.text = "FILE QUARANTINED: $name"
                 binding.tvFileOutput.text = "Indirect Prompt Injection Detected:\n${res.blockReasons.joinToString("\n")}"
@@ -565,7 +665,7 @@ class MainActivity : AppCompatActivity() {
         } else if (mime.startsWith("text/")) {
             val sharedText = incoming.getStringExtra(Intent.EXTRA_TEXT)
             if (!sharedText.isNullOrBlank()) {
-                val res = FileSanitizer.sanitizeTextFile("shared_note.txt", sharedText)
+                val res = FileSanitizer.sanitizeTextFile("shared_note.txt", sharedText, syntheticMode = prefs.ghostTwinMode)
                 lastSanitizedFileText = res.sanitizedContent
                 lastSanitizedFilename = "shared_note.txt"
                 binding.tvVisionStatus.text = "SHARED TEXT MASKED (${res.appliedMaskings.size} secrets)"
@@ -660,6 +760,61 @@ class MainActivity : AppCompatActivity() {
             return
         }
         Toast.makeText(this, "Scan a card, screenshot, or file first", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun saveSanitizedAssetToDownloads() {
+        val pdfOut = lastRedactedPdfFile
+        val bmp = redactedBitmap
+        val txt = lastSanitizedFileText
+        val ts = System.currentTimeMillis()
+        try {
+            when {
+                pdfOut != null && pdfOut.exists() -> {
+                    val fileName = "cipher_redacted_$ts.pdf"
+                    writeBytesToDownloads(fileName, "application/pdf", pdfOut.readBytes())
+                    Toast.makeText(this, "Saved $fileName to Downloads", Toast.LENGTH_LONG).show()
+                }
+                bmp != null -> {
+                    val fileName = "cipher_redacted_$ts.png"
+                    val baos = java.io.ByteArrayOutputStream()
+                    bmp.compress(Bitmap.CompressFormat.PNG, 100, baos)
+                    writeBytesToDownloads(fileName, "image/png", baos.toByteArray())
+                    Toast.makeText(this, "Saved $fileName to Downloads", Toast.LENGTH_LONG).show()
+                }
+                txt != null -> {
+                    val base = (lastSanitizedFilename ?: "sanitized.txt").replace(Regex("[^A-Za-z0-9._-]"), "_")
+                    val fileName = "redacted_$base"
+                    writeBytesToDownloads(fileName, "text/plain", txt.toByteArray(Charsets.UTF_8))
+                    Toast.makeText(this, "Saved $fileName to Downloads", Toast.LENGTH_LONG).show()
+                }
+                else -> {
+                    Toast.makeText(this, "Scan a photo, PDF, or file first", Toast.LENGTH_SHORT).show()
+                }
+            }
+        } catch (t: Throwable) {
+            Toast.makeText(this, "Save failed: ${t.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun writeBytesToDownloads(fileName: String, mimeType: String, bytes: ByteArray) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val values = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+                put(MediaStore.Downloads.MIME_TYPE, mimeType)
+                put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/CipherGateway")
+            }
+            val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                ?: throw IllegalStateException("MediaStore Downloads insert returned null")
+            contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                ?: throw IllegalStateException("Cannot open Downloads stream")
+        } else {
+            @Suppress("DEPRECATION")
+            val dir = File(
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                "CipherGateway"
+            ).apply { mkdirs() }
+            File(dir, fileName).writeBytes(bytes)
+        }
     }
 
     private fun setupWiretapListeners() {

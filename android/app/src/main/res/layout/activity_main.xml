@@ -562,6 +562,90 @@
                         android:textColorHint="@color/cipher_dim"
                         android:textSize="13sp" />
 
+                    <HorizontalScrollView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:scrollbars="none">
+
+                        <LinearLayout
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:id="@+id/chipProviderCopy"
+                                android:layout_width="wrap_content"
+                                android:layout_height="30dp"
+                                android:layout_marginEnd="6dp"
+                                android:background="@drawable/shape_pill_emerald"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center"
+                                android:paddingHorizontal="11dp"
+                                android:text="Copy Safe Prompt"
+                                android:textColor="@color/cipher_emerald_bright"
+                                android:textSize="11sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/chipProviderGemini"
+                                android:layout_width="wrap_content"
+                                android:layout_height="30dp"
+                                android:layout_marginEnd="6dp"
+                                android:background="@drawable/shape_chip"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center"
+                                android:paddingHorizontal="11dp"
+                                android:text="Gemini API"
+                                android:textColor="@color/cipher_text"
+                                android:textSize="11sp" />
+
+                            <TextView
+                                android:id="@+id/chipProviderOpenAi"
+                                android:layout_width="wrap_content"
+                                android:layout_height="30dp"
+                                android:layout_marginEnd="6dp"
+                                android:background="@drawable/shape_chip"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center"
+                                android:paddingHorizontal="11dp"
+                                android:text="OpenAI"
+                                android:textColor="@color/cipher_text"
+                                android:textSize="11sp" />
+
+                            <TextView
+                                android:id="@+id/chipProviderGroq"
+                                android:layout_width="wrap_content"
+                                android:layout_height="30dp"
+                                android:background="@drawable/shape_chip"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center"
+                                android:paddingHorizontal="11dp"
+                                android:text="Groq"
+                                android:textColor="@color/cipher_text"
+                                android:textSize="11sp" />
+                        </LinearLayout>
+                    </HorizontalScrollView>
+
+                    <EditText
+                        android:id="@+id/etCloudApiKey"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:background="@drawable/shape_input_box"
+                        android:hint="RAM-only API key (never written to disk)"
+                        android:inputType="textPassword"
+                        android:maxLines="1"
+                        android:padding="10dp"
+                        android:textColor="@color/cipher_text"
+                        android:textColorHint="@color/cipher_dim"
+                        android:textSize="12sp"
+                        android:visibility="gone" />
+
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -572,29 +656,44 @@
                             android:id="@+id/btnRunInspector"
                             android:layout_width="0dp"
                             android:layout_height="42dp"
-                            android:layout_marginEnd="8dp"
-                            android:layout_weight="1"
+                            android:layout_marginEnd="6dp"
+                            android:layout_weight="1.2"
                             android:background="@drawable/shape_btn_primary"
                             android:clickable="true"
                             android:focusable="true"
                             android:gravity="center"
-                            android:text="Shield &amp; Test"
+                            android:text="Shield &amp; Copy"
                             android:textColor="@color/cipher_bg"
-                            android:textSize="13sp"
+                            android:textSize="12.5sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/btnDemaskClipboard"
+                            android:layout_width="0dp"
+                            android:layout_height="42dp"
+                            android:layout_marginEnd="6dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/shape_btn_secondary"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:text="De-Mask Clip"
+                            android:textColor="@color/cipher_emerald_bright"
+                            android:textSize="11.5sp"
                             android:textStyle="bold" />
 
                         <TextView
                             android:id="@+id/btnRunRedTeam"
                             android:layout_width="0dp"
                             android:layout_height="42dp"
-                            android:layout_weight="1"
+                            android:layout_weight="0.9"
                             android:background="@drawable/shape_btn_warn"
                             android:clickable="true"
                             android:focusable="true"
                             android:gravity="center"
-                            android:text="Red-Team 8x"
+                            android:text="Self-Test 8x"
                             android:textColor="#FCD34D"
-                            android:textSize="13sp"
+                            android:textSize="11.5sp"
                             android:textStyle="bold" />
                     </LinearLayout>
 
@@ -606,7 +705,7 @@
                         android:background="@drawable/shape_input_box"
                         android:fontFamily="monospace"
                         android:padding="12dp"
-                        android:text="Tap Shield &amp; Test to run 4-stage RAM masking."
+                        android:text="Tap Shield &amp; Copy for offline masking + clipboard, or select Gemini/OpenAI/Groq."
                         android:textColor="@color/cipher_muted"
                         android:textSize="11.5sp" />
                 </LinearLayout>
@@ -652,54 +751,33 @@
                         android:orientation="horizontal">
 
                         <TextView
-                            android:id="@+id/btnSampleCard"
-                            android:layout_width="0dp"
-                            android:layout_height="42dp"
-                            android:layout_marginEnd="8dp"
-                            android:layout_weight="1"
-                            android:background="@drawable/shape_btn_primary"
-                            android:clickable="true"
-                            android:focusable="true"
-                            android:gravity="center"
-                            android:text="Sample Card"
-                            android:textColor="@color/cipher_bg"
-                            android:textSize="12.5sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:id="@+id/btnSampleEnv"
-                            android:layout_width="0dp"
-                            android:layout_height="42dp"
-                            android:layout_weight="1"
-                            android:background="@drawable/shape_btn_primary"
-                            android:clickable="true"
-                            android:focusable="true"
-                            android:gravity="center"
-                            android:text=".env Screenshot"
-                            android:textColor="@color/cipher_bg"
-                            android:textSize="12.5sp"
-                            android:textStyle="bold" />
-                    </LinearLayout>
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:orientation="horizontal">
-
-                        <TextView
                             android:id="@+id/btnPickImage"
                             android:layout_width="0dp"
                             android:layout_height="42dp"
-                            android:layout_marginEnd="8dp"
+                            android:layout_marginEnd="6dp"
                             android:layout_weight="1"
-                            android:background="@drawable/shape_btn_secondary"
+                            android:background="@drawable/shape_btn_primary"
                             android:clickable="true"
                             android:focusable="true"
                             android:gravity="center"
                             android:text="Pick Photo"
-                            android:textColor="@color/cipher_text"
-                            android:textSize="12.5sp"
+                            android:textColor="@color/cipher_bg"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/btnPickPdf"
+                            android:layout_width="0dp"
+                            android:layout_height="42dp"
+                            android:layout_marginEnd="6dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/shape_btn_primary"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:text="Redact PDF"
+                            android:textColor="@color/cipher_bg"
+                            android:textSize="12sp"
                             android:textStyle="bold" />
 
                         <TextView
@@ -707,13 +785,13 @@
                             android:layout_width="0dp"
                             android:layout_height="42dp"
                             android:layout_weight="1"
-                            android:background="@drawable/shape_btn_secondary"
+                            android:background="@drawable/shape_btn_primary"
                             android:clickable="true"
                             android:focusable="true"
                             android:gravity="center"
-                            android:text="Mask Secret File"
-                            android:textColor="@color/cipher_text"
-                            android:textSize="12.5sp"
+                            android:text="Sanitize File"
+                            android:textColor="@color/cipher_bg"
+                            android:textSize="12sp"
                             android:textStyle="bold" />
                     </LinearLayout>
 
@@ -724,47 +802,62 @@
                         android:orientation="horizontal">
 
                         <TextView
-                            android:id="@+id/btnSampleQrNid"
+                            android:id="@+id/btnSampleCard"
                             android:layout_width="0dp"
-                            android:layout_height="40dp"
-                            android:layout_marginEnd="6dp"
+                            android:layout_height="38dp"
+                            android:layout_marginEnd="5dp"
                             android:layout_weight="1"
                             android:background="@drawable/shape_btn_secondary"
                             android:clickable="true"
                             android:focusable="true"
                             android:gravity="center"
-                            android:text="Smart NID+QR"
+                            android:text="Test Card"
+                            android:textColor="@color/cipher_text"
+                            android:textSize="10.5sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/btnSampleQrNid"
+                            android:layout_width="0dp"
+                            android:layout_height="38dp"
+                            android:layout_marginEnd="5dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/shape_btn_secondary"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:text="Test NID+QR"
                             android:textColor="@color/cipher_emerald_bright"
-                            android:textSize="11.5sp"
+                            android:textSize="10.5sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/btnSampleEnv"
+                            android:layout_width="0dp"
+                            android:layout_height="38dp"
+                            android:layout_marginEnd="5dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/shape_btn_secondary"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:text="Test .env"
+                            android:textColor="@color/cipher_text"
+                            android:textSize="10.5sp"
                             android:textStyle="bold" />
 
                         <TextView
                             android:id="@+id/btnSamplePdf"
                             android:layout_width="0dp"
-                            android:layout_height="40dp"
-                            android:layout_marginEnd="6dp"
+                            android:layout_height="38dp"
                             android:layout_weight="1"
                             android:background="@drawable/shape_btn_secondary"
                             android:clickable="true"
                             android:focusable="true"
                             android:gravity="center"
-                            android:text="Sample PDF"
+                            android:text="Test PDF"
                             android:textColor="@color/cipher_emerald_bright"
-                            android:textSize="11.5sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:id="@+id/btnPickPdf"
-                            android:layout_width="0dp"
-                            android:layout_height="40dp"
-                            android:layout_weight="1"
-                            android:background="@drawable/shape_btn_secondary"
-                            android:clickable="true"
-                            android:focusable="true"
-                            android:gravity="center"
-                            android:text="Redact PDF"
-                            android:textColor="@color/cipher_text"
-                            android:textSize="11.5sp"
+                            android:textSize="10.5sp"
                             android:textStyle="bold" />
                     </LinearLayout>
 
@@ -803,15 +896,30 @@
                             android:id="@+id/btnFlipPreview"
                             android:layout_width="0dp"
                             android:layout_height="40dp"
-                            android:layout_marginEnd="8dp"
+                            android:layout_marginEnd="6dp"
+                            android:layout_weight="0.9"
+                            android:background="@drawable/shape_btn_secondary"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:text="Flip Raw/Safe"
+                            android:textColor="@color/cipher_text"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/btnSaveCleanOutput"
+                            android:layout_width="0dp"
+                            android:layout_height="40dp"
+                            android:layout_marginEnd="6dp"
                             android:layout_weight="1"
                             android:background="@drawable/shape_btn_secondary"
                             android:clickable="true"
                             android:focusable="true"
                             android:gravity="center"
-                            android:text="Flip Raw / Safe"
-                            android:textColor="@color/cipher_text"
-                            android:textSize="12sp"
+                            android:text="Save Downloads"
+                            android:textColor="@color/cipher_emerald_bright"
+                            android:textSize="11sp"
                             android:textStyle="bold" />
 
                         <TextView
@@ -823,9 +931,9 @@
                             android:clickable="true"
                             android:focusable="true"
                             android:gravity="center"
-                            android:text="Share to AI App"
+                            android:text="Share to AI"
                             android:textColor="@color/cipher_bg"
-                            android:textSize="12sp"
+                            android:textSize="11sp"
                             android:textStyle="bold" />
                     </LinearLayout>
 

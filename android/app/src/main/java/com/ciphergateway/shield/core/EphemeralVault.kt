@@ -202,7 +202,7 @@ class EphemeralVault(private val defaultTtlSeconds: Long = 600L) {
             if (sid != latestSessionId) ordered.add(session)
         }
         for (session in ordered) {
-            for ((token, realVal) in session.tokenToReal) {
+            for ((token, realVal) in session.tokenToReal.entries.sortedByDescending { it.key.length }) {
                 if (out.contains(token)) {
                     out = out.replace(token, realVal)
                     restoredCount++
@@ -210,6 +210,18 @@ class EphemeralVault(private val defaultTtlSeconds: Long = 600L) {
             }
         }
         return out to restoredCount
+    }
+
+    @Synchronized
+    fun containsAnyActiveToken(text: String): Boolean {
+        if (text.isBlank()) return false
+        cleanupExpired()
+        for (session in vault.values) {
+            for (token in session.tokenToReal.keys) {
+                if (text.contains(token)) return true
+            }
+        }
+        return false
     }
 
     @Synchronized

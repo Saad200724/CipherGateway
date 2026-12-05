@@ -1,4 +1,5 @@
 import json
+import os
 import time
 from typing import Dict, Any, List, Optional
 import httpx
@@ -16,13 +17,21 @@ OLLAMA_BASE = "http://127.0.0.1:11434"
 OLLAMA_UPSTREAM = f"{OLLAMA_BASE}/v1"
 OPENAI_UPSTREAM = "https://api.openai.com/v1"
 
+PROVIDER_UPSTREAMS: Dict[str, tuple] = {
+    "gemini": ("https://generativelanguage.googleapis.com/v1beta/openai", "gemini-2.5-flash"),
+    "openai": ("https://api.openai.com/v1", "gpt-4o-mini"),
+    "groq": ("https://api.groq.com/openai/v1", "llama-3.3-70b-versatile"),
+    "openrouter": ("https://openrouter.ai/api/v1", "openai/gpt-4o-mini"),
+}
+
 
 class InterceptRequest(BaseModel):
     prompt: str = Field(..., description="Prompt or text to analyze and sanitize")
     session_id: Optional[str] = Field(None, description="Optional session tracking ID")
-    upstream_target: Optional[str] = Field("ollama", description="Target LLM provider ('ollama' or 'mock')")
+    upstream_target: Optional[str] = Field("vault_only", description="Upstream LLM provider ('vault_only', 'ollama', 'gemini', 'openai', 'groq', 'openrouter', or 'mock')")
     model: Optional[str] = Field("qwen2.5-coder:7b", description="Model name to run")
     mask_mode: Optional[str] = Field("token", description="Masking mode: 'token' or 'synthetic'")
+    api_key: Optional[str] = Field(None, description="Optional RAM-only upstream API key (never logged)")
 
 
 class InterceptResponse(BaseModel):
@@ -65,8 +74,8 @@ def _resolve_upstream_url(upstream_hdr: str) -> str:
         return "mock"
     if low == "ollama":
         return OLLAMA_UPSTREAM
-    if low == "openai":
-        return OPENAI_UPSTREAM
+    if low in PROVIDER_UPSTREAMS:
+        return PROVIDER_UPSTREAMS[low][0]
     if val.startswith("http://") or val.startswith("https://"):
         return val.rstrip("/")
     return OLLAMA_UPSTREAM
@@ -137,7 +146,40 @@ async def intercept_inspect(payload: InterceptRequest):
         )
 
     raw_ai_response = ""
-    if payload.upstream_target == "ollama":
+    target = (payload.upstream_target or "vault_only").strip().lower()
+    if target in PROVIDER_UPSTREAMS:
+        base_url, default_model = PROVIDER_UPSTREAMS[target]
+        req_model = (payload.model or "").strip()
+        chosen_model = default_model if (not req_model or req_model == "qwen2.5-coder:7b") else req_model
+        key = (payload.api_key or "").strip() or os.environ.get(f"{target.upper()}_API_KEY", "")
+        if not key:
+            raw_ai_response = (
+                f"[API Key Required] Enter your {target.upper()} API key (held strictly in RAM), "
+                f"or use Vault Copy Mode to paste the sanitized prompt directly into ChatGPT / Gemini / Claude."
+            )
+        else:
+            try:
+                async with httpx.AsyncClient(timeout=30.0) as client:
+                    res = await client.post(
+                        f"{base_url}/chat/completions",
+                        headers={
+                            "Content-Type": "application/json",
+                            "Authorization": f"Bearer {key}",
+                        },
+                        json={
+                            "model": chosen_model,
+                            "messages": [{"role": "user", "content": sanitized_prompt}],
+                            "temperature": 0.3,
+                        },
+                    )
+                    if res.status_code == 200:
+                        data = res.json()
+                        raw_ai_response = data["choices"][0]["message"]["content"]
+                    else:
+                        raw_ai_response = f"[{target.upper()} HTTP {res.status_code}]: {res.text[:240]}"
+            except Exception as exc:
+                raw_ai_response = f"[{target.upper()} Network Error]: {str(exc)[:180]}"
+    elif target == "ollama":
         resolved_model = await _resolve_ollama_model(payload.model or "qwen2.5-coder:7b")
         try:
             async with httpx.AsyncClient(timeout=20.0) as client:
@@ -153,16 +195,21 @@ async def intercept_inspect(payload: InterceptRequest):
                     data = res.json()
                     raw_ai_response = data["choices"][0]["message"]["content"]
                 else:
-                    raw_ai_response = f"[Local Ollama Gateway Status {res.status_code}]: Processed tokenized request for: {sanitized_prompt[:60]}..."
+                    raw_ai_response = f"[Local Ollama Gateway Status {res.status_code}]: {res.text[:180]}"
         except Exception:
             raw_ai_response = (
-                f"[Offline Simulator Fallback] Verified tokenized payload safely: "
-                f"{sanitized_prompt}"
+                "[Local Vault Ready] Ollama (:11434) is offline — your sanitized prompt is ready to copy, "
+                "or select Gemini / OpenAI / Groq with an API key."
             )
-    else:
+    elif target == "mock":
         tokens_seen = [m["token"] for m in applied_maskings]
         tokens_str = ", ".join(tokens_seen) if tokens_seen else "no sensitive tokens"
-        raw_ai_response = f"Simulated AI Model processed verified tokens: [{tokens_str}]. Cloud never saw raw values."
+        raw_ai_response = f"Upstream verification processed sanitized payload: [{tokens_str}]. Cloud never saw raw values."
+    else:
+        raw_ai_response = (
+            "[Vault Shielded in RAM] Safe prompt ready to copy & paste into ChatGPT, Gemini, or Claude. "
+            "Paste the AI reply back into De-Mask to restore real values locally."
+        )
 
     demasked_response = vault_instance.demask_text(raw_ai_response, session_id)
     total_latency_ms = (time.time() - start_time) * 1000

@@ -205,6 +205,19 @@ class EphemeralVault:
             
         return demasked
 
+    def demask_any_session(self, text: str) -> Tuple[str, int]:
+        """Restores {{CIPHER_*}} tokens or Ghost Synthetic Twins across active RAM sessions (latest first)."""
+        self.cleanup_expired()
+        demasked = text
+        restored_count = 0
+        for sid in reversed(list(self._vault.keys())):
+            tmap = self._vault[sid].get("token_to_real", {})
+            for token, real_val in sorted(tmap.items(), key=lambda kv: -len(kv[0])):
+                if token and token in demasked:
+                    demasked = demasked.replace(token, real_val)
+                    restored_count += 1
+        return demasked, restored_count
+
     def get_token_map(self, session_id: str) -> Dict[str, str]:
         """Returns the dictionary mapping tokens back to their real sensitive values for this session."""
         if session_id in self._vault:

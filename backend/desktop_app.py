@@ -33,9 +33,10 @@ import pystray
 import uvicorn
 from PIL import Image, ImageDraw
 
-from clipboard_guard import clipboard_guard
+from clipboard_guard import _read_clipboard_text, _write_clipboard_text, clipboard_guard
 from core.detector import detect_all_threats
 from core.injection_shield import analyze_prompt_injection
+from core.proxy import InterceptRequest, intercept_inspect
 from core.telemetry import telemetry_hub
 from core.vault import vault_instance
 from engine_vision import process_image_in_memory
@@ -49,8 +50,10 @@ from main import (
 )
 from windows_sentinel import (
     GlobalHotkeyManager,
+    WindowsAutoScreenshotGuard,
     get_foreground_app_label,
     redact_clipboard_image,
+    set_active_mask_mode,
     write_png_bytes_to_clipboard,
 )
 
@@ -225,6 +228,9 @@ class CipherDesktopApp(ctk.CTk):
         self.raw_img_bytes: Optional[bytes] = None
         self.redacted_img_bytes: Optional[bytes] = None
         self.redacted_pdf_bytes: Optional[bytes] = None
+        self.sanitized_file_text: Optional[str] = None
+        self.last_img_filename: str = "cipher_safe_redacted.png"
+        self.last_text_filename: str = "safe_sanitized.txt"
         self.last_pdf_filename: str = "cipher_redacted.pdf"
         self.showing_redacted = True
         self.preview_ctk_img = None
@@ -235,6 +241,7 @@ class CipherDesktopApp(ctk.CTk):
 
         self.hotkeys = GlobalHotkeyManager(on_status=self._on_sentinel_event)
         self.hotkeys.start()
+        self.auto_shot_guard = WindowsAutoScreenshotGuard(on_status=self._on_sentinel_event)
 
         self._build_layout()
         self._select_tab("guard")
@@ -456,11 +463,21 @@ class CipherDesktopApp(ctk.CTk):
         )
         self.sw_clipboard.pack(fill="x", padx=18, pady=6)
 
+        self.sw_auto_screenshot = ctk.CTkSwitch(
+            ctrl,
+            text="Auto-Redact Snipped Screenshots (Win+Shift+S) & Screenshots Folder in Background",
+            progress_color=EMERALD,
+            font=("Segoe UI", 13),
+            command=self._toggle_auto_screenshot_guard,
+        )
+        self.sw_auto_screenshot.pack(fill="x", padx=18, pady=2)
+
         self.sw_ghost_twin = ctk.CTkSwitch(
             ctrl,
             text="Ghost Twin Mode (Format-Preserving Synthetic Data — AI never knows firewall is active)",
             progress_color=EMERALD,
             font=("Segoe UI", 13),
+            command=self._toggle_ghost_twin_mode,
         )
         self.sw_ghost_twin.pack(fill="x", padx=18, pady=(2, 8))
 
@@ -478,13 +495,43 @@ class CipherDesktopApp(ctk.CTk):
             anchor="w",
         ).pack(fill="x", padx=12, pady=10)
 
-        # Live Inspector & Red-Team
+        # Protected AI Chat & Prompt Shield
         box = ctk.CTkFrame(root, fg_color=SURFACE, border_width=1, border_color=BORDER, corner_radius=18)
         box.pack(fill="x")
 
         ctk.CTkLabel(
-            box, text="LIVE DESKTOP INSPECTOR & RED-TEAM", text_color=TEXT_MUTED, font=("Consolas", 11, "bold"), anchor="w"
+            box, text="PROTECTED AI CHAT & PROMPT SHIELD (REAL CLOUD / LOCAL LLM + RAM VAULT)", text_color=TEXT_MUTED, font=("Consolas", 11, "bold"), anchor="w"
         ).pack(fill="x", padx=18, pady=(14, 8))
+
+        prov_row = ctk.CTkFrame(box, fg_color="transparent")
+        prov_row.pack(fill="x", padx=18, pady=(0, 8))
+        self.provider_menu = ctk.CTkOptionMenu(
+            prov_row,
+            values=[
+                "Offline Vault (Copy Safe Prompt)",
+                "Local Ollama (:11434)",
+                "Google Gemini API",
+                "OpenAI API",
+                "Groq API",
+            ],
+            width=260,
+            fg_color=SURFACE_ALT,
+            button_color="#1D2E3E",
+            text_color=TEXT_MAIN,
+            font=("Segoe UI", 12, "bold"),
+        )
+        self.provider_menu.set("Offline Vault (Copy Safe Prompt)")
+        self.provider_menu.pack(side="left", padx=(0, 8))
+
+        self.entry_api_key = ctk.CTkEntry(
+            prov_row,
+            show="*",
+            placeholder_text="Optional API Key (held strictly in volatile RAM — never logged)",
+            fg_color="#080F15",
+            border_color="#182734",
+            font=("Consolas", 11.5),
+        )
+        self.entry_api_key.pack(side="left", expand=True, fill="x")
 
         presets = ctk.CTkFrame(box, fg_color="transparent")
         presets.pack(fill="x", padx=18)
@@ -522,18 +569,31 @@ class CipherDesktopApp(ctk.CTk):
         act.pack(fill="x", padx=18)
         ctk.CTkButton(
             act,
-            text="Shield & Test in RAM",
+            text="Shield & Run / Copy Safe",
             height=38,
             corner_radius=12,
             fg_color=EMERALD,
             hover_color="#059669",
             text_color=BG_DARK,
-            font=("Segoe UI", 13, "bold"),
+            font=("Segoe UI", 12.5, "bold"),
             command=self._run_sandbox_test,
-        ).pack(side="left", expand=True, fill="x", padx=(0, 8))
+        ).pack(side="left", expand=True, fill="x", padx=(0, 6))
         ctk.CTkButton(
             act,
-            text="1-Tap Red-Team (8 Vectors)",
+            text="De-Mask Clipboard",
+            height=38,
+            corner_radius=12,
+            fg_color=SURFACE_ALT,
+            hover_color="#1D2E3E",
+            border_width=1,
+            border_color=BORDER,
+            text_color=EMERALD_BRIGHT,
+            font=("Segoe UI", 12.5, "bold"),
+            command=self._demask_clipboard_ui,
+        ).pack(side="left", expand=True, fill="x", padx=(0, 6))
+        ctk.CTkButton(
+            act,
+            text="8-Vector Self-Test",
             height=38,
             corner_radius=12,
             fg_color="#241D0E",
@@ -541,7 +601,7 @@ class CipherDesktopApp(ctk.CTk):
             border_width=1,
             border_color="#6D4F15",
             text_color="#FCD34D",
-            font=("Segoe UI", 13, "bold"),
+            font=("Segoe UI", 12.5, "bold"),
             command=self._run_redteam_drill,
         ).pack(side="left", expand=True, fill="x")
 
@@ -551,9 +611,9 @@ class CipherDesktopApp(ctk.CTk):
         self.txt_sandbox_out.pack(fill="x", padx=18, pady=(10, 16))
         self.txt_sandbox_out.insert(
             "1.0",
-            "READY FOR LIVE DEMO:\n"
-            "  • Toggle 'Ghost Twin Mode' above to switch between {{CIPHER_*}} tokens and synthetic Luhn-valid twins.\n"
-            "  • Click 'Shield & Test in RAM' on the pre-loaded Bangla KYC + bKash PIN prompt or run 8-Vector Red-Team.",
+            "REAL AI FIREWALL ARMED:\n"
+            "  • Select 'Offline Vault (Copy Safe Prompt)' to sanitize & copy straight to Clipboard for ChatGPT/Gemini Web, then click 'De-Mask Clipboard' on AI replies.\n"
+            "  • Or choose Local Ollama / Google Gemini / OpenAI / Groq with an API key (RAM-only) for end-to-end real shielded chat.",
         )
         return root
 
@@ -585,16 +645,16 @@ class CipherDesktopApp(ctk.CTk):
 
         btns = ctk.CTkFrame(card, fg_color="transparent")
         btns.pack(fill="x", padx=18)
-        for txt, cmd, primary in [
-            ("Sample Card", self._test_sample_card, True),
-            ("Smart NID + QR + GPS", self._test_sample_qr_nid, True),
-            (".env Screenshot", self._test_sample_env, True),
-            ("Sample PDF", self._test_sample_pdf, True),
+        for txt, cmd in [
+            ("Open & Redact Image", self._pick_image_file),
+            ("Redact Clipboard Img", self._redact_clipboard_img_ui),
+            ("Open & Redact PDF", self._pick_pdf_file),
+            ("Sanitize .env / Code File", self._pick_text_file),
         ]:
             ctk.CTkButton(
                 btns,
                 text=txt,
-                height=34,
+                height=36,
                 corner_radius=12,
                 fg_color=EMERALD,
                 hover_color="#059669",
@@ -605,23 +665,24 @@ class CipherDesktopApp(ctk.CTk):
 
         btns2 = ctk.CTkFrame(card, fg_color="transparent")
         btns2.pack(fill="x", padx=18, pady=(2, 0))
+        ctk.CTkLabel(btns2, text="Self-Test:", text_color=TEXT_DIM, font=("Consolas", 10.5, "bold")).pack(side="left", padx=(0, 6))
         for txt, cmd in [
-            ("Pick Image", self._pick_image_file),
-            ("Redact PDF File", self._pick_pdf_file),
-            ("Mask Secret File", self._pick_text_file),
-            ("Redact Clipboard Img", self._redact_clipboard_img_ui),
+            ("Test Card", self._test_sample_card),
+            ("Test Smart-NID+QR", self._test_sample_qr_nid),
+            ("Test .env", self._test_sample_env),
+            ("Test PDF", self._test_sample_pdf),
         ]:
             ctk.CTkButton(
                 btns2,
                 text=txt,
-                height=34,
-                corner_radius=12,
+                height=30,
+                corner_radius=10,
                 fg_color=SURFACE_ALT,
                 hover_color="#1D2E3E",
-                text_color=TEXT_MAIN,
-                font=("Segoe UI", 11.5, "bold"),
+                text_color=TEXT_MUTED,
+                font=("Segoe UI", 11),
                 command=cmd,
-            ).pack(side="left", padx=(0, 8), pady=3)
+            ).pack(side="left", padx=(0, 6), pady=3)
 
         self.lbl_vision_status = ctk.CTkLabel(
             card,
@@ -645,33 +706,53 @@ class CipherDesktopApp(ctk.CTk):
         foot.pack(fill="x", padx=18, pady=10)
         ctk.CTkButton(
             foot,
-            text="Flip Raw / Redacted",
-            height=36,
+            text="Flip Raw / Safe",
+            height=34,
             fg_color=SURFACE_ALT,
             hover_color="#1D2E3E",
             text_color=TEXT_MAIN,
-            font=("Segoe UI", 12, "bold"),
+            font=("Segoe UI", 11.5, "bold"),
             command=self._flip_vision_preview,
-        ).pack(side="left", padx=(0, 8))
+        ).pack(side="left", padx=(0, 6))
         ctk.CTkButton(
             foot,
-            text="Copy Safe PNG to Clipboard",
-            height=36,
+            text="Copy Safe PNG",
+            height=34,
             fg_color=EMERALD,
             hover_color="#059669",
             text_color=BG_DARK,
-            font=("Segoe UI", 12, "bold"),
+            font=("Segoe UI", 11.5, "bold"),
             command=self._copy_redacted_to_clipboard,
-        ).pack(side="left", padx=(0, 8))
+        ).pack(side="left", padx=(0, 6))
         ctk.CTkButton(
             foot,
-            text="Save Redacted PDF",
-            height=36,
+            text="Save Safe PNG",
+            height=34,
             fg_color=SURFACE_ALT,
             hover_color="#1D2E3E",
             text_color=EMERALD_BRIGHT,
-            font=("Segoe UI", 12, "bold"),
+            font=("Segoe UI", 11.5, "bold"),
+            command=self._save_redacted_png,
+        ).pack(side="left", padx=(0, 6))
+        ctk.CTkButton(
+            foot,
+            text="Save Safe PDF",
+            height=34,
+            fg_color=SURFACE_ALT,
+            hover_color="#1D2E3E",
+            text_color=EMERALD_BRIGHT,
+            font=("Segoe UI", 11.5, "bold"),
             command=self._save_redacted_pdf,
+        ).pack(side="left", padx=(0, 6))
+        ctk.CTkButton(
+            foot,
+            text="Save Clean File",
+            height=34,
+            fg_color=SURFACE_ALT,
+            hover_color="#1D2E3E",
+            text_color=EMERALD_BRIGHT,
+            font=("Segoe UI", 11.5, "bold"),
+            command=self._save_sanitized_text_file,
         ).pack(side="left")
 
         self.txt_vision_log = ctk.CTkTextbox(
@@ -781,36 +862,75 @@ class CipherDesktopApp(ctk.CTk):
         raw = self.txt_sandbox_in.get("1.0", "end").strip()
         if not raw:
             return
-        t0 = time.perf_counter()
-        inj = analyze_prompt_injection(raw)
-        if inj["is_blocked"]:
-            dt = round((time.perf_counter() - t0) * 1000, 2)
-            telemetry_hub.record_wiretap("DESKTOP_SANDBOX", "[HTTP 403 QUARANTINED]", {"status": "BLOCKED"})
-            asyncio.run(telemetry_hub.record_event("INJECTION_BLOCKED", {"risk_score": inj["risk_score"]}, dt))
-            out = f"HTTP 403 QUARANTINED (Risk {inj['risk_score']}/100)\nReasons: {inj['reasons']}\n\n0 bytes transmitted!"
-        else:
-            sid = vault_instance.create_session()
-            mask_mode = "synthetic" if self.sw_ghost_twin.get() == 1 else "token"
-            threats = detect_all_threats(raw)
-            sanitized, applied = vault_instance.mask_text(raw, threats, sid, mode=mask_mode)
-            dt = round((time.perf_counter() - t0) * 1000, 2)
-            telemetry_hub.record_wiretap(f"DESKTOP_SANDBOX ({mask_mode.upper()}) -> CLOUD", sanitized, {"mask_count": len(applied)})
-            asyncio.run(
-                telemetry_hub.record_event(
-                    "PII_MASKED" if applied else "CLEAN_PASSTHROUGH",
-                    {"mask_count": len(applied), "tokens": [m["token"] for m in applied]},
-                    dt,
-                )
-            )
-            ai_echo = f"Processed payload cleanly: {sanitized}"
-            demasked = vault_instance.demask_text(ai_echo, sid)
-            out = (
-                f"[SHIELDED {len(applied)} ITEMS IN {dt} ms · MODE={mask_mode.upper()}]\n\n"
-                f"[CLOUD-SAFE PAYLOAD]\n{sanitized}\n\n"
-                f"[RAM DE-MASKED OUTPUT]\n{demasked}"
-            )
+        prov_label = self.provider_menu.get()
+        prov_map = {
+            "Offline Vault (Copy Safe Prompt)": "vault_only",
+            "Local Ollama (:11434)": "ollama",
+            "Google Gemini API": "gemini",
+            "OpenAI API": "openai",
+            "Groq API": "groq",
+        }
+        upstream = prov_map.get(prov_label, "vault_only")
+        mask_mode = "synthetic" if self.sw_ghost_twin.get() == 1 else "token"
+        api_key = self.entry_api_key.get().strip() or None
+
         self.txt_sandbox_out.delete("1.0", "end")
-        self.txt_sandbox_out.insert("1.0", out)
+        self.txt_sandbox_out.insert("1.0", f"Shielding in RAM & dispatching to {prov_label}...")
+
+        def worker():
+            try:
+                res = asyncio.run(
+                    intercept_inspect(
+                        InterceptRequest(
+                            prompt=raw,
+                            upstream_target=upstream,
+                            mask_mode=mask_mode,
+                            api_key=api_key,
+                        )
+                    )
+                )
+                if upstream == "vault_only":
+                    _write_clipboard_text(res.sanitized_prompt)
+                    status_tag = "[COPIED SAFE PROMPT TO CLIPBOARD — Ready to Ctrl+V into ChatGPT/Gemini/Claude]"
+                else:
+                    status_tag = f"[{prov_label} RESPONSE]"
+                out = (
+                    f"[SHIELDED {res.masking_count} ITEMS IN {res.latency_ms} ms · MODE={mask_mode.upper()}]\n\n"
+                    f"[CLOUD-SAFE PAYLOAD]\n{res.sanitized_prompt}\n\n"
+                    f"{status_tag}\n{res.raw_ai_response}\n\n"
+                    f"[RAM DE-MASKED FOR YOU]\n{res.demasked_response}"
+                )
+            except Exception as exc:
+                detail = getattr(exc, "detail", None)
+                if isinstance(detail, dict):
+                    out = f"HTTP 403 QUARANTINED (Risk {detail.get('risk_score', 100)}/100)\nReasons: {detail.get('reasons', [])}\n\n0 bytes transmitted!"
+                else:
+                    out = f"Error: {exc}"
+
+            def ui():
+                self.txt_sandbox_out.delete("1.0", "end")
+                self.txt_sandbox_out.insert("1.0", out)
+                self._refresh_kpis_now()
+
+            self.after(0, ui)
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _demask_clipboard_ui(self):
+        raw_clip = _read_clipboard_text() or ""
+        if not raw_clip.strip():
+            messagebox.showinfo("CipherGateway", "Copy an AI response from ChatGPT/Gemini/Claude first.")
+            return
+        restored, count = vault_instance.demask_any_session(raw_clip)
+        if count > 0:
+            _write_clipboard_text(restored)
+        self.txt_sandbox_out.delete("1.0", "end")
+        self.txt_sandbox_out.insert(
+            "1.0",
+            f"[RESTORED {count} REAL VALUES IN RAM & COPIED TO CLIPBOARD]\n\n{restored}"
+            if count > 0
+            else f"[No active {{CIPHER_*}} or Ghost Twin matched in RAM]\n\n{raw_clip}",
+        )
         self._refresh_kpis_now()
 
     def _run_redteam_drill(self):
@@ -876,6 +996,19 @@ class CipherDesktopApp(ctk.CTk):
         else:
             clipboard_guard.stop()
             self._on_sentinel_event("Clipboard Guard: OFF", False)
+
+    def _toggle_auto_screenshot_guard(self):
+        if self.sw_auto_screenshot.get() == 1:
+            self.auto_shot_guard.start()
+            self._on_sentinel_event("Auto-Screenshot Guard: ON", False)
+        else:
+            self.auto_shot_guard.stop()
+            self._on_sentinel_event("Auto-Screenshot Guard: OFF", False)
+
+    def _toggle_ghost_twin_mode(self):
+        on = self.sw_ghost_twin.get() == 1
+        set_active_mask_mode("synthetic" if on else "token")
+        self._on_sentinel_event("Mode: GHOST TWIN" if on else "Mode: CIPHER TOKEN", False)
 
     def _test_sample_card(self):
         self._inspect_vision_bytes(_generate_sample_card_bytes(), "sample_corporate_card.png")
@@ -970,6 +1103,7 @@ class CipherDesktopApp(ctk.CTk):
         path = filedialog.askopenfilename(filetypes=[("Images", "*.png;*.jpg;*.jpeg;*.webp;*.bmp")])
         if not path:
             return
+        self.last_img_filename = f"safe_{os.path.splitext(os.path.basename(path))[0]}.png"
         with open(path, "rb") as f:
             self._inspect_vision_bytes(f.read(), os.path.basename(path))
 
@@ -986,12 +1120,47 @@ class CipherDesktopApp(ctk.CTk):
             self.txt_vision_log.insert("1.0", f"Prompt Injection detected:\n{inj['reasons']}")
             return
         sid = vault_instance.create_session()
+        mask_mode = "synthetic" if self.sw_ghost_twin.get() == 1 else "token"
         threats = detect_all_threats(raw)
-        sanitized, applied = vault_instance.mask_text(raw, threats, sid)
+        sanitized, applied = vault_instance.mask_text(raw, threats, sid, mode=mask_mode)
+        self.sanitized_file_text = sanitized
+        self.last_text_filename = f"safe_{os.path.basename(path)}"
         telemetry_hub.record_wiretap(f"DESKTOP_FILE ({os.path.basename(path)})", sanitized, {"mask_count": len(applied)})
-        self.lbl_vision_status.configure(text=f"MASKED {len(applied)} secrets in {os.path.basename(path)}", text_color=EMERALD_BRIGHT)
+        self.lbl_vision_status.configure(
+            text=f"MASKED {len(applied)} secrets in {os.path.basename(path)} (Click 'Save Clean File' below!)",
+            text_color=EMERALD_BRIGHT,
+        )
         self.txt_vision_log.delete("1.0", "end")
         self.txt_vision_log.insert("1.0", sanitized[:3000])
+
+    def _save_redacted_png(self):
+        if not self.redacted_img_bytes:
+            messagebox.showinfo("CipherGateway", "Redact an image or screenshot first.")
+            return
+        path = filedialog.asksaveasfilename(
+            defaultextension=".png",
+            initialfile=self.last_img_filename,
+            filetypes=[("PNG Images", "*.png")],
+        )
+        if not path:
+            return
+        with open(path, "wb") as f:
+            f.write(self.redacted_img_bytes)
+        messagebox.showinfo("CipherGateway Image", f"Clean EXIF-stripped PNG saved:\n{path}")
+
+    def _save_sanitized_text_file(self):
+        if self.sanitized_file_text is None:
+            messagebox.showinfo("CipherGateway", "Sanitize a .env / .csv / .json / code file first.")
+            return
+        path = filedialog.asksaveasfilename(
+            initialfile=self.last_text_filename,
+            filetypes=[("All Files", "*.*")],
+        )
+        if not path:
+            return
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(self.sanitized_file_text)
+        messagebox.showinfo("CipherGateway File", f"Sanitized clean file saved:\n{path}")
 
     def _inspect_vision_bytes(self, img_bytes: bytes, filename: str):
         self.lbl_vision_status.configure(text=f"Scanning {filename} with RapidOCR ONNX...", text_color=EMERALD_BRIGHT)
@@ -1167,6 +1336,7 @@ class CipherDesktopApp(ctk.CTk):
     def shutdown_all(self):
         self._exiting = True
         clipboard_guard.stop()
+        self.auto_shot_guard.stop()
         self.hotkeys.stop()
         self.server.should_exit = True
         if self.tray_icon:

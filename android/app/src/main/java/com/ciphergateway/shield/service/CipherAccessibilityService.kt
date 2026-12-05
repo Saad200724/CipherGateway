@@ -211,7 +211,9 @@ class CipherAccessibilityService : AccessibilityService() {
     private fun collectTokenTextDfs(node: AccessibilityNodeInfo?, out: MutableSet<String>) {
         if (node == null) return
         val txt = node.text?.toString()
-        if (!txt.isNullOrBlank() && txt.contains("{{CIPHER_") && !node.isEditable) {
+        if (!txt.isNullOrBlank() && !node.isEditable &&
+            (txt.contains("{{CIPHER_") || VaultManager.instance.containsAnyActiveToken(txt))
+        ) {
             out.add(txt)
         }
         for (i in 0 until node.childCount) {
