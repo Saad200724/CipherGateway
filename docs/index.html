@@ -1177,12 +1177,17 @@
       line-height: 1.5;
     }
     @media (max-width: 860px) {
-      .hood-board { grid-template-columns: 1fr; gap: 16px; }
-      .hood-traces, .hood-nodes::before { display: none; }
-      .hood-nodes { flex-direction: row; flex-wrap: wrap; justify-content: center; }
-      .hood-chip { width: calc(50% - 10px); min-width: 150px; height: 78px; }
-      .hood-logo-box { width: 78px; height: 78px; }
-      .hood-spec { height: auto; background: var(--surface-solid); border-color: var(--border); padding: 14px 16px; }
+      .hood-board { grid-template-columns: 120px 56px 1fr; gap: 0; }
+      .hood-traces { display: flex; min-width: 56px; }
+      .hood-nodes { gap: 12px; }
+      .hood-logo-box { width: 68px; height: 68px; border-radius: 17px; }
+      .hood-chip { height: 74px; padding: 6px; border-radius: 12px; gap: 4px; }
+      .hood-chip-ico { width: 22px; height: 22px; border-radius: 6px; }
+      .hood-chip-lbl { font-size: 10.5px; text-align: center; line-height: 1.2; }
+      .hood-specs { gap: 12px; }
+      .hood-spec { height: 74px; padding: 2px 6px; }
+      .hood-spec h4 { font-size: 13px; margin-bottom: 3px; }
+      .hood-spec p { font-size: 11px; line-height: 1.35; }
     }
 
     /* Section 9: Benchmark & Platform Switcher Card (Senthora 3D Glass Card) */
@@ -1325,12 +1330,14 @@
       .hub-center { width: 84px; height: 84px; border-radius: 20px; }
       .hub-core-ring { width: 124px; height: 124px; }
       .hub-core-aura { width: 136px; height: 136px; }
-      .hood-nodes { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; width: 100%; }
-      .hood-logo-box { grid-column: 1 / -1; margin: 0 auto 4px; width: 72px; height: 72px; border-radius: 18px; }
-      .hood-chip { width: 100%; min-width: 0; height: 70px; }
-      .hood-specs { border-left: 2px solid rgba(16, 185, 129, 0.35); padding-left: 16px; gap: 12px; }
-      .hood-spec { position: relative; height: auto; background: rgba(11, 17, 20, 0.85); border-color: rgba(255, 255, 255, 0.08); padding: 14px; }
-      .hood-spec::before { content: ""; position: absolute; left: -22px; top: 20px; width: 10px; height: 10px; border-radius: 50%; background: #10B981; border: 2px solid #050809; }
+      .hood-board { grid-template-columns: 94px 44px 1fr; }
+      .hood-traces { min-width: 44px; }
+      .hood-logo-box { width: 60px; height: 60px; border-radius: 15px; }
+      .hood-chip { height: 74px; padding: 5px; }
+      .hood-chip-lbl { font-size: 10px; }
+      .hood-spec { height: auto; min-height: 74px; padding: 2px 4px; }
+      .hood-spec h4 { font-size: 12.5px; }
+      .hood-spec p { font-size: 10.5px; line-height: 1.32; }
       .live-kpi-row { width: 100%; display: grid; grid-template-columns: repeat(2, 1fr); }
       .live-kpi { border-right: none; border-bottom: 1px solid rgba(255, 255, 255, 0.07); }
       .wb-tabs { padding: 10px 14px; }
@@ -1343,7 +1350,6 @@
     @media (max-width: 480px) {
       .brand { font-size: 14px; }
       .brand img { width: 24px; height: 24px; }
-      .hood-chip { width: 100%; }
       .actions button, .actions .file-lbl { flex: 1 1 auto; justify-content: center; }
     }
 
