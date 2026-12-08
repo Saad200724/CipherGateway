@@ -799,7 +799,10 @@
       display: flex;
       flex-wrap: wrap;
       gap: 4px;
+      scrollbar-width: none;
+      -ms-overflow-style: none;
     }
+    .tab-group::-webkit-scrollbar { display: none; }
     .wb-tab {
       border: 1px solid transparent;
       background: transparent;
@@ -1368,7 +1371,7 @@
       .live-kpi-row { width: 100%; display: grid; grid-template-columns: repeat(2, 1fr); }
       .live-kpi { border-right: none; border-bottom: 1px solid rgba(255, 255, 255, 0.07); }
       .wb-tabs { padding: 10px 14px; }
-      .tab-group { width: 100%; overflow-x: auto; flex-wrap: nowrap; -webkit-overflow-scrolling: touch; padding-bottom: 4px; }
+      .tab-group { width: 100%; overflow-x: auto; flex-wrap: nowrap; -webkit-overflow-scrolling: touch; }
       .wb-tab { white-space: nowrap; flex-shrink: 0; font-size: 12px; padding: 7px 11px; }
       .wb-col, .wb-pad { padding: 16px; }
       .bench-card { padding: 26px 16px; border-radius: 20px; background: rgba(9, 14, 17, 0.52); backdrop-filter: blur(10px); }
