@@ -403,36 +403,159 @@
       box-shadow: 0 18px 45px rgba(0, 0, 0, 0.45);
     }
 
-    /* Section 5: 3-Column Features Hub (Senthora Radial Hub) */
-    .hub-sec { padding: 46px 0; }
-    .hub-grid {
+    /* Section 5: 3-Column Features Hub (Senthora Radial Neural Hub) */
+    .hub-sec { padding: 56px 0; position: relative; }
+    .hub-stage {
+      position: relative;
       display: grid;
-      grid-template-columns: 1fr 140px 1fr;
-      gap: 20px;
+      grid-template-columns: 1fr 220px 1fr;
+      gap: 0;
       align-items: center;
     }
-    @media (max-width: 900px) { .hub-grid { grid-template-columns: 1fr; } }
-    .f-card {
-      background: var(--surface-solid);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 16px;
-      margin-bottom: 12px;
-      transition: border-color 0.2s ease;
+    .hub-col {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      position: relative;
+      z-index: 2;
     }
-    .f-card:hover { border-color: var(--border-em); }
-    .f-card h4 { margin: 0 0 4px; font-size: 14px; font-weight: 700; color: #FFFFFF; }
-    .f-card p { margin: 0; font-size: 12.5px; color: var(--muted); }
+    .hub-svg-layer {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 1;
+    }
+    .hub-trace-base {
+      fill: none;
+      stroke: rgba(16, 185, 129, 0.16);
+      stroke-width: 1.6;
+    }
+    .hub-trace-pulse {
+      fill: none;
+      stroke: url(#hubPulseGrad);
+      stroke-width: 2.2;
+      stroke-linecap: round;
+      stroke-dasharray: 42 180;
+      animation: traceFlow 3.4s linear infinite;
+      filter: drop-shadow(0 0 6px rgba(52, 211, 153, 0.7));
+    }
+    .hub-trace-pulse.rev {
+      animation: traceFlowRev 3.4s linear infinite;
+    }
+    .hub-trace-pulse.d2 { animation-delay: -1.1s; }
+    .hub-trace-pulse.d3 { animation-delay: -2.2s; }
+    @keyframes traceFlow {
+      from { stroke-dashoffset: 222; }
+      to { stroke-dashoffset: 0; }
+    }
+    @keyframes traceFlowRev {
+      from { stroke-dashoffset: 0; }
+      to { stroke-dashoffset: 222; }
+    }
+    .f-card {
+      position: relative;
+      background: linear-gradient(155deg, rgba(13, 21, 24, 0.94), rgba(6, 10, 12, 0.98));
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 16px;
+      padding: 18px 20px;
+      transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+    }
+    .f-card:hover {
+      transform: translateY(-2px);
+      border-color: rgba(16, 185, 129, 0.48);
+      box-shadow: 0 14px 36px rgba(16, 185, 129, 0.12);
+    }
+    .f-card-top {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      margin-bottom: 7px;
+    }
+    .f-icon {
+      width: 30px;
+      height: 30px;
+      border-radius: 9px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(16, 185, 129, 0.12);
+      border: 1px solid rgba(16, 185, 129, 0.28);
+      color: var(--emerald-bright);
+      flex-shrink: 0;
+    }
+    .f-card h4 { margin: 0; font-size: 14.5px; font-weight: 700; color: #FFFFFF; letter-spacing: -0.01em; }
+    .f-card p { margin: 0; font-size: 12.5px; color: var(--muted); line-height: 1.5; }
+    .f-card kbd {
+      background: rgba(16, 185, 129, 0.1);
+      border: 1px solid rgba(16, 185, 129, 0.25);
+      border-radius: 5px;
+      padding: 1px 5px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      color: var(--emerald-bright);
+    }
+    .hub-col.left .f-card::after,
+    .hub-col.right .f-card::before {
+      content: "";
+      position: absolute;
+      top: 50%;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--emerald-bright);
+      box-shadow: 0 0 10px var(--emerald);
+      transform: translateY(-50%);
+    }
+    .hub-col.left .f-card::after { right: -4px; }
+    .hub-col.right .f-card::before { left: -4px; }
+    .hub-core-wrap {
+      position: relative;
+      z-index: 3;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 220px;
+    }
+    .hub-core-ring {
+      position: absolute;
+      width: 164px;
+      height: 164px;
+      border-radius: 50%;
+      border: 1px dashed rgba(16, 185, 129, 0.32);
+      animation: spinSlow 24s linear infinite;
+    }
+    .hub-core-aura {
+      position: absolute;
+      width: 190px;
+      height: 190px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(16, 185, 129, 0.28) 0%, rgba(56, 189, 248, 0.08) 45%, transparent 72%);
+      filter: blur(8px);
+      animation: corePulse 3.2s ease-in-out infinite;
+    }
+    @keyframes spinSlow { to { transform: rotate(360deg); } }
+    @keyframes corePulse {
+      0%, 100% { transform: scale(0.95); opacity: 0.78; }
+      50% { transform: scale(1.06); opacity: 1; }
+    }
     .hub-center {
-      width: 112px;
-      height: 112px;
-      margin: 0 auto;
+      position: relative;
+      width: 108px;
+      height: 108px;
       border-radius: 26px;
       padding: 6px;
-      background: linear-gradient(145deg, rgba(16, 185, 129, 0.48), rgba(56, 189, 248, 0.2));
-      box-shadow: 0 0 54px rgba(16, 185, 129, 0.34);
+      background: linear-gradient(145deg, rgba(16, 185, 129, 0.6), rgba(56, 189, 248, 0.28));
+      box-shadow: 0 0 54px rgba(16, 185, 129, 0.42), inset 0 1px 1px rgba(255, 255, 255, 0.25);
     }
     .hub-center img { width: 100%; height: 100%; border-radius: 20px; display: block; }
+    @media (max-width: 960px) {
+      .hub-stage { grid-template-columns: 1fr; gap: 18px; }
+      .hub-svg-layer, .hub-col.left .f-card::after, .hub-col.right .f-card::before { display: none; }
+      .hub-core-wrap { height: 150px; }
+    }
 
     /* Section 6: Marquee Ticker */
     .marquee-sec {
@@ -672,32 +795,203 @@
     }
     .tag.accent { color: var(--emerald-bright); background: rgba(16, 185, 129, 0.1); border-color: rgba(16, 185, 129, 0.3); }
 
-    /* Section 8: Under the Hood Stack */
-    .inside-sec { padding: 48px 0; }
-    .inside-stack {
-      max-width: 780px;
-      margin: 0 auto;
-      border-left: 2px solid var(--border-em);
-      padding-left: 24px;
-    }
-    .stack-card {
-      background: var(--surface-solid);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 16px 20px;
-      margin-bottom: 14px;
+    /* Section 8: Under the Hood (Senthora Animated Trace Architecture) */
+    .inside-sec {
+      padding: 64px 0;
       position: relative;
+      overflow: hidden;
     }
-    .stack-card::before {
-      content: "";
-      width: 10px;
-      height: 10px;
-      border-radius: 50%;
-      background: var(--emerald);
-      box-shadow: 0 0 10px var(--emerald);
+    .inside-aura {
       position: absolute;
-      left: -30px;
-      top: 22px;
+      left: 50%;
+      top: 52%;
+      transform: translate(-50%, -50%);
+      width: 560px;
+      height: 440px;
+      background:
+        radial-gradient(ellipse at 45% 45%, rgba(16, 185, 129, 0.14), transparent 62%),
+        radial-gradient(ellipse at 65% 58%, rgba(56, 189, 248, 0.09), transparent 58%);
+      filter: blur(28px);
+      pointer-events: none;
+      z-index: 0;
+    }
+    .hood-board {
+      position: relative;
+      z-index: 2;
+      max-width: 1020px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: 240px 1fr 410px;
+      align-items: stretch;
+      gap: 0;
+    }
+    .hood-nodes {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      align-items: center;
+      gap: 18px;
+      padding: 6px 0;
+    }
+    .hood-nodes::before {
+      content: "";
+      position: absolute;
+      top: 24px;
+      bottom: 24px;
+      left: 50%;
+      width: 1.5px;
+      transform: translateX(-50%);
+      background: linear-gradient(180deg, rgba(16, 185, 129, 0.75), rgba(16, 185, 129, 0.22), rgba(56, 189, 248, 0.35));
+      z-index: 0;
+    }
+    .hood-logo-box {
+      position: relative;
+      z-index: 2;
+      width: 92px;
+      height: 92px;
+      border-radius: 22px;
+      padding: 6px;
+      background: linear-gradient(145deg, #34D399 0%, #10B981 55%, #059669 100%);
+      box-shadow: 0 0 44px rgba(16, 185, 129, 0.52), 0 12px 30px rgba(0, 0, 0, 0.5);
+      transition: transform 0.25s ease, box-shadow 0.25s ease;
+    }
+    .hood-logo-box:hover {
+      transform: scale(1.04);
+      box-shadow: 0 0 60px rgba(52, 211, 153, 0.65);
+    }
+    .hood-logo-box img {
+      width: 100%;
+      height: 100%;
+      border-radius: 17px;
+      display: block;
+    }
+    .hood-chip {
+      position: relative;
+      z-index: 2;
+      width: 100%;
+      height: 92px;
+      border-radius: 16px;
+      background: linear-gradient(160deg, rgba(14, 22, 26, 0.96), rgba(7, 11, 13, 0.98));
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      transition: border-color 0.25s ease, transform 0.25s ease, box-shadow 0.25s ease;
+    }
+    .hood-chip:hover {
+      border-color: rgba(16, 185, 129, 0.48);
+      transform: translateY(-2px);
+      box-shadow: 0 14px 34px rgba(16, 185, 129, 0.14);
+    }
+    .hood-chip-ico {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: rgba(16, 185, 129, 0.12);
+      border: 1px solid rgba(16, 185, 129, 0.28);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--emerald-bright);
+    }
+    .hood-chip-lbl {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-size: 13px;
+      font-weight: 700;
+      color: #E2E8F0;
+      letter-spacing: -0.01em;
+    }
+    .hood-traces {
+      position: relative;
+      display: flex;
+      align-items: stretch;
+      min-width: 160px;
+    }
+    .hood-traces svg {
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+    }
+    .hood-rail {
+      fill: none;
+      stroke: rgba(16, 185, 129, 0.14);
+      stroke-width: 1.8;
+    }
+    .hood-beam {
+      fill: none;
+      stroke: url(#hoodBeamGrad);
+      stroke-width: 2.6;
+      stroke-linecap: round;
+      stroke-dasharray: 46 210;
+      animation: hoodFlow 2.8s linear infinite;
+      filter: drop-shadow(0 0 7px rgba(52, 211, 153, 0.8));
+    }
+    .hood-beam.b2 { animation-delay: -0.7s; }
+    .hood-beam.b3 { animation-delay: -1.4s; }
+    .hood-beam.b4 { animation-delay: -2.1s; }
+    @keyframes hoodFlow {
+      from { stroke-dashoffset: 256; }
+      to { stroke-dashoffset: 0; }
+    }
+    .hood-dot-node {
+      fill: #34D399;
+      filter: drop-shadow(0 0 6px rgba(52, 211, 153, 0.9));
+    }
+    .hood-dot-halo {
+      fill: rgba(16, 185, 129, 0.2);
+      stroke: rgba(52, 211, 153, 0.45);
+      stroke-width: 1;
+      animation: haloBeat 2.4s ease-in-out infinite;
+    }
+    @keyframes haloBeat {
+      0%, 100% { r: 7; opacity: 0.7; }
+      50% { r: 10; opacity: 0.25; }
+    }
+    .hood-specs {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 18px;
+      padding: 6px 0;
+    }
+    .hood-spec {
+      height: 92px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding: 8px 16px;
+      border-radius: 14px;
+      border: 1px solid transparent;
+      transition: background 0.22s ease, border-color 0.22s ease;
+    }
+    .hood-spec:hover {
+      background: rgba(16, 185, 129, 0.045);
+      border-color: rgba(16, 185, 129, 0.22);
+    }
+    .hood-spec h4 {
+      margin: 0 0 5px;
+      font-size: 16px;
+      font-weight: 700;
+      color: #FFFFFF;
+      letter-spacing: -0.015em;
+    }
+    .hood-spec p {
+      margin: 0;
+      font-size: 13px;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+    @media (max-width: 860px) {
+      .hood-board { grid-template-columns: 1fr; gap: 16px; }
+      .hood-traces, .hood-nodes::before { display: none; }
+      .hood-nodes { flex-direction: row; flex-wrap: wrap; justify-content: center; }
+      .hood-chip { width: calc(50% - 10px); min-width: 150px; height: 78px; }
+      .hood-logo-box { width: 78px; height: 78px; }
+      .hood-spec { height: auto; background: var(--surface-solid); border-color: var(--border); padding: 14px 16px; }
     }
 
     /* Section 9: Benchmark & Platform Switcher Card (Senthora Pricing Card pattern) */
@@ -961,35 +1255,81 @@ Prompt: "Verify গ্রাহক Rahim Uddin, Smart NID ১৯৯৪১২৩�
           <div class="kicker">COMPLETE SECURITY MATRIX</div>
           <h2>Everything you need <span class="dim">to use AI safely</span></h2>
         </div>
-        <div class="hub-grid">
-          <div>
+        <div class="hub-stage">
+          <svg class="hub-svg-layer" viewBox="0 0 1120 420" preserveAspectRatio="none" aria-hidden="true">
+            <defs>
+              <linearGradient id="hubPulseGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="#10B981" stop-opacity="0.1" />
+                <stop offset="50%" stop-color="#34D399" stop-opacity="1" />
+                <stop offset="100%" stop-color="#38BDF8" stop-opacity="0.95" />
+              </linearGradient>
+            </defs>
+            <!-- Left 3 traces: Center (560,210) -> Left Column right edge (450, 72 / 210 / 348) -->
+            <path class="hub-trace-base" d="M 560 210 C 505 210, 500 72, 450 72" />
+            <path class="hub-trace-pulse rev" d="M 560 210 C 505 210, 500 72, 450 72" />
+            <path class="hub-trace-base" d="M 560 210 L 450 210" />
+            <path class="hub-trace-pulse rev d2" d="M 560 210 L 450 210" />
+            <path class="hub-trace-base" d="M 560 210 C 505 210, 500 348, 450 348" />
+            <path class="hub-trace-pulse rev d3" d="M 560 210 C 505 210, 500 348, 450 348" />
+            <!-- Right 3 traces: Center (560,210) -> Right Column left edge (670, 72 / 210 / 348) -->
+            <path class="hub-trace-base" d="M 560 210 C 615 210, 620 72, 670 72" />
+            <path class="hub-trace-pulse" d="M 560 210 C 615 210, 620 72, 670 72" />
+            <path class="hub-trace-base" d="M 560 210 L 670 210" />
+            <path class="hub-trace-pulse d2" d="M 560 210 L 670 210" />
+            <path class="hub-trace-base" d="M 560 210 C 615 210, 620 348, 670 348" />
+            <path class="hub-trace-pulse d3" d="M 560 210 C 615 210, 620 348, 670 348" />
+          </svg>
+
+          <div class="hub-col left">
             <div class="f-card">
-              <h4>100% Volatile RAM Vault</h4>
-              <p>Zero token maps or API keys written to disk. Instant Panic Wipe clears all sessions.</p>
+              <div class="f-card-top">
+                <span class="f-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>
+                <h4>100% Volatile RAM Vault</h4>
+              </div>
+              <p>Zero token maps or API keys written to disk. Instant Panic Wipe clears all active sessions.</p>
             </div>
             <div class="f-card">
-              <h4>Prompt Injection 403 Firewall</h4>
+              <div class="f-card-top">
+                <span class="f-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></span>
+                <h4>Prompt Injection 403 Firewall</h4>
+              </div>
               <p>Neutralizes Base64, zero-width Unicode, and Bangla/English jailbreak payloads pre-flight.</p>
             </div>
             <div class="f-card">
-              <h4>Chrome Extension 2.0 (7 AI Sites)</h4>
+              <div class="f-card-top">
+                <span class="f-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/><line x1="21.17" y1="8" x2="12" y2="8"/><line x1="3.95" y1="6.06" x2="8.54" y2="14"/></svg></span>
+                <h4>Chrome Extension 2.0 (7 AI Sites)</h4>
+              </div>
               <p>Protects ChatGPT, Gemini, Claude, DeepSeek, Perplexity, Grok &amp; Copilot natively.</p>
             </div>
           </div>
 
-          <div class="hub-center"><img src="logo.png" alt="CipherGateway Core" /></div>
+          <div class="hub-core-wrap">
+            <div class="hub-core-aura"></div>
+            <div class="hub-core-ring"></div>
+            <div class="hub-center"><img src="logo.png" alt="CipherGateway Core" /></div>
+          </div>
 
-          <div>
+          <div class="hub-col right">
             <div class="f-card">
-              <h4>Windows Win+Shift+S Auto-Guard</h4>
-              <p>Watches snipped screenshots &amp; Clipboard in real time; hotkeys `Ctrl+Shift+S/D/X`.</p>
+              <div class="f-card-top">
+                <span class="f-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg></span>
+                <h4>Windows Win+Shift+S Auto-Guard</h4>
+              </div>
+              <p>Watches snipped screenshots &amp; Clipboard in real time; hotkeys <kbd>Ctrl+Shift+S/D/X</kbd>.</p>
             </div>
             <div class="f-card">
-              <h4>Android Accessibility Overlay HUD</h4>
+              <div class="f-card-top">
+                <span class="f-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg></span>
+                <h4>Android Accessibility Overlay HUD</h4>
+              </div>
               <p>Smart typing debounce prevents mid-NID splits; supports Ghost Twins &amp; Downloads save.</p>
             </div>
             <div class="f-card">
-              <h4>SHA-256 Tamper-Evident Audit</h4>
+              <div class="f-card-top">
+                <span class="f-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/><path d="M12 22a10 10 0 1 0-7.07-2.93"/></svg></span>
+                <h4>SHA-256 Tamper-Evident Audit</h4>
+              </div>
               <p>Cryptographic hash chain proves zero raw secrets leaked, with 1-byte tamper verification.</p>
             </div>
           </div>
@@ -1186,31 +1526,96 @@ Prompt: "Verify গ্রাহক Rahim Uddin, Smart NID ১৯৯৪১২৩�
 
     <!-- 8. UNDER THE HOOD -->
     <section id="inside" class="inside-sec">
+      <div class="inside-aura"></div>
       <div class="wrap">
         <div class="sec-head">
           <div class="kicker">UNDER THE HOOD</div>
           <h2>Engineered for <span class="dim">zero-latency sovereignty</span></h2>
         </div>
-        <div class="inside-stack">
-          <div class="stack-card">
-            <div class="kicker" style="margin-bottom:4px;">LAYER 01</div>
-            <h4 style="margin:0 0 4px;">Deterministic Regex, Luhn &amp; Bangla (`০-৯`) Checksums</h4>
-            <p class="muted-note" style="margin:0;">Validates credit cards, IBAN mod-97, BD Smart NIDs (10/13/17 digits), spaced phones, and bKash/Nagad PIN contexts with 0.0% false positives.</p>
+        <div class="hood-board">
+          <!-- Left vertical node spine -->
+          <div class="hood-nodes">
+            <div class="hood-logo-box"><img src="logo.png" alt="CipherGateway Core" /></div>
+
+            <div class="hood-chip">
+              <span class="hood-chip-ico"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg></span>
+              <span class="hood-chip-lbl">11-Engine DLP Core</span>
+            </div>
+
+            <div class="hood-chip">
+              <span class="hood-chip-ico"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></span>
+              <span class="hood-chip-lbl">Vision, QR &amp; EXIF</span>
+            </div>
+
+            <div class="hood-chip">
+              <span class="hood-chip-ico"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>
+              <span class="hood-chip-lbl">RAM Vault &amp; SHA-256</span>
+            </div>
           </div>
-          <div class="stack-card">
-            <div class="kicker" style="margin-bottom:4px;">LAYER 02</div>
-            <h4 style="margin:0 0 4px;">Shannon Information Entropy (`H &ge; 4.3 bits/char`)</h4>
-            <p class="muted-note" style="margin:0;">Catches unknown custom API tokens, private keys, and high-entropy credentials that static regex lists miss.</p>
+
+          <!-- Middle animated circuit traces -->
+          <div class="hood-traces" aria-hidden="true">
+            <svg viewBox="0 0 360 428" preserveAspectRatio="none">
+              <defs>
+                <linearGradient id="hoodBeamGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                  <stop offset="0%" stop-color="#10B981" stop-opacity="0.15" />
+                  <stop offset="55%" stop-color="#34D399" stop-opacity="1" />
+                  <stop offset="100%" stop-color="#38BDF8" stop-opacity="0.95" />
+                </linearGradient>
+              </defs>
+
+              <!-- Row 1 (y=52) -->
+              <path class="hood-rail" d="M 14 52 L 150 52 L 185 44 L 346 44" />
+              <path class="hood-beam" d="M 14 52 L 150 52 L 185 44 L 346 44" />
+              <circle class="hood-dot-halo" cx="14" cy="52" r="7" />
+              <circle class="hood-dot-node" cx="14" cy="52" r="3.5" />
+              <circle class="hood-dot-halo" cx="346" cy="44" r="7" />
+              <circle class="hood-dot-node" cx="346" cy="44" r="3.5" />
+
+              <!-- Row 2 (y=160) -->
+              <path class="hood-rail" d="M 14 160 L 140 160 L 178 152 L 346 152" />
+              <path class="hood-beam b2" d="M 14 160 L 140 160 L 178 152 L 346 152" />
+              <circle class="hood-dot-halo" cx="14" cy="160" r="7" />
+              <circle class="hood-dot-node" cx="14" cy="160" r="3.5" />
+              <circle class="hood-dot-halo" cx="346" cy="152" r="7" />
+              <circle class="hood-dot-node" cx="346" cy="152" r="3.5" />
+
+              <!-- Row 3 (y=268) -->
+              <path class="hood-rail" d="M 14 268 L 155 268 L 195 276 L 346 276" />
+              <path class="hood-beam b3" d="M 14 268 L 155 268 L 195 276 L 346 276" />
+              <circle class="hood-dot-halo" cx="14" cy="268" r="7" />
+              <circle class="hood-dot-node" cx="14" cy="268" r="3.5" />
+              <circle class="hood-dot-halo" cx="346" cy="276" r="7" />
+              <circle class="hood-dot-node" cx="346" cy="276" r="3.5" />
+
+              <!-- Row 4 (y=376) -->
+              <path class="hood-rail" d="M 14 376 L 145 376 L 185 384 L 346 384" />
+              <path class="hood-beam b4" d="M 14 376 L 145 376 L 185 384 L 346 384" />
+              <circle class="hood-dot-halo" cx="14" cy="376" r="7" />
+              <circle class="hood-dot-node" cx="14" cy="376" r="3.5" />
+              <circle class="hood-dot-halo" cx="346" cy="384" r="7" />
+              <circle class="hood-dot-node" cx="346" cy="384" r="3.5" />
+            </svg>
           </div>
-          <div class="stack-card">
-            <div class="kicker" style="margin-bottom:4px;">LAYER 03</div>
-            <h4 style="margin:0 0 4px;">Offline Optical OCR, jsQR &amp; Binary EXIF Stripper</h4>
-            <p class="muted-note" style="margin:0;">Runs Tesseract.js / RapidOCR ONNX / Google ML Kit locally to black-box cards, QR payloads, and JPEG GPS tags before upload.</p>
-          </div>
-          <div class="stack-card">
-            <div class="kicker" style="margin-bottom:4px;">LAYER 04</div>
-            <h4 style="margin:0 0 4px;">Zero-Disk Ephemeral RAM Vault &amp; SHA-256 Audit Chain</h4>
-            <p class="muted-note" style="margin:0;">Stores reversible mappings strictly in volatile memory and links every audit event with cryptographic SHA-256 verification.</p>
+
+          <!-- Right clean specification rows -->
+          <div class="hood-specs">
+            <div class="hood-spec">
+              <h4>Zero-Latency Local Interception</h4>
+              <p>Deterministic Regex, Luhn, IBAN mod-97 &amp; Bangla (&#x09E6;-&#x09EF;) Smart NID validation at 0.15 ms P50.</p>
+            </div>
+            <div class="hood-spec">
+              <h4>Shannon Entropy &amp; Injection Shield</h4>
+              <p>Detects unknown high-entropy keys (H &ge; 4.3 bits/char) &amp; blocks Base64/Unicode jailbreaks.</p>
+            </div>
+            <div class="hood-spec">
+              <h4>Offline Optical OCR, jsQR &amp; EXIF Stripper</h4>
+              <p>Tesseract.js, RapidOCR ONNX &amp; ML Kit black-box cards, QR payloads, and GPS tags locally.</p>
+            </div>
+            <div class="hood-spec">
+              <h4>Volatile RAM Vault &amp; SHA-256 Chain</h4>
+              <p>Stores reversible token maps strictly in RAM with 1-byte cryptographic tamper verification.</p>
+            </div>
           </div>
         </div>
       </div>
