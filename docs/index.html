@@ -3,10 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>CipherGateway Shield // Zero-Trust AI Privacy Firewall</title>
+  <title>CipherGateway Shield — Zero-Trust AI Privacy Firewall</title>
   <link rel="icon" href="favicon.ico" />
   <link rel="icon" type="image/png" href="logo.png" />
   <link rel="apple-touch-icon" href="logo.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
@@ -14,217 +17,411 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
   <style>
     :root {
-      --bg: #051F20;
-      --surface: #0B2B26;
-      --surface-alt: #163832;
-      --border: #235347;
+      --bg: #09090B;
+      --surface: #111114;
+      --surface-alt: #18181D;
+      --well: #060608;
+      --border: rgba(255, 255, 255, 0.085);
+      --border-strong: rgba(255, 255, 255, 0.16);
       --emerald: #10B981;
       --emerald-bright: #34D399;
-      --text: #ECFDF5;
-      --muted: #8EB69B;
+      --text: #FAFAFA;
+      --muted: #A1A1AA;
+      --dim: #71717A;
       --danger: #F43F5E;
       --warn: #F59E0B;
     }
     * { box-sizing: border-box; }
     body {
       margin: 0;
-      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
-      background: radial-gradient(circle at top right, #0d3b36 0%, var(--bg) 55%);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background:
+        radial-gradient(900px 420px at 80% -10%, rgba(16, 185, 129, 0.09), transparent 60%),
+        radial-gradient(700px 380px at 10% -10%, rgba(56, 189, 248, 0.05), transparent 60%),
+        var(--bg);
       color: var(--text);
-      line-height: 1.5;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
     }
-    .wrap { max-width: 1080px; margin: 0 auto; padding: 16px; }
-    .hero {
-      background: linear-gradient(135deg, var(--surface) 0%, #072724 100%);
-      border: 1px solid var(--border);
-      border-radius: 18px;
-      padding: 20px;
-      margin-bottom: 14px;
-      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+    /* Sticky Executive Navbar */
+    .navbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      backdrop-filter: blur(16px);
+      background: rgba(9, 9, 11, 0.82);
+      border-bottom: 1px solid var(--border);
     }
-    .top-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 8px; }
-    .badge-row { display: flex; flex-wrap: wrap; gap: 6px; }
-    .badge {
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 11px;
+    .nav-inner {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 12px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      text-decoration: none;
+      color: var(--text);
+    }
+    .brand img {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      border: 1px solid var(--border-strong);
+      display: block;
+    }
+    .brand-title {
       font-weight: 700;
-      padding: 4px 10px;
+      font-size: 15px;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+    }
+    .brand-sub {
+      font-size: 11px;
+      color: var(--dim);
+      font-family: 'JetBrains Mono', monospace;
+    }
+    .nav-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 11px;
       border-radius: 999px;
-      background: rgba(16, 185, 129, 0.14);
-      border: 1px solid rgba(16, 185, 129, 0.45);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      font-weight: 600;
+      color: #D4D4D8;
+      background: var(--surface);
+      border: 1px solid var(--border);
+    }
+    .dot-live {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--emerald);
+      box-shadow: 0 0 8px rgba(16, 185, 129, 0.8);
+    }
+    .wrap { max-width: 1180px; margin: 0 auto; padding: 22px 20px 44px; }
+
+    /* Hero Header */
+    .hero {
+      background: linear-gradient(180deg, rgba(24, 24, 29, 0.65) 0%, rgba(17, 17, 20, 0.85) 100%);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px;
+      margin-bottom: 18px;
+    }
+    .hero-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-bottom: 18px;
+    }
+    .tag-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+    .tag {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10.5px;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .tag.accent {
       color: var(--emerald-bright);
+      background: rgba(16, 185, 129, 0.08);
+      border-color: rgba(16, 185, 129, 0.28);
     }
-    h1 { margin: 4px 0 6px; font-size: 24px; letter-spacing: -0.02em; }
-    .sub { color: var(--muted); font-size: 13.5px; margin: 0 0 14px; }
-    .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
-    @media (max-width: 680px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+    h1 {
+      margin: 0 0 6px;
+      font-size: 26px;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      color: #FFFFFF;
+    }
+    .sub {
+      color: var(--muted);
+      font-size: 13.5px;
+      margin: 0;
+      max-width: 760px;
+    }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+    }
+    @media (max-width: 720px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
     .kpi {
-      background: var(--bg);
-      border: 1px solid var(--surface-alt);
+      background: var(--well);
+      border: 1px solid var(--border);
       border-radius: 12px;
-      padding: 10px;
+      padding: 12px 14px;
     }
-    .kpi .val { font-family: ui-monospace, monospace; font-size: 17px; font-weight: 800; color: var(--emerald-bright); }
-    .kpi .lbl { font-size: 11px; color: var(--muted); }
+    .kpi .val {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 19px;
+      font-weight: 700;
+      color: var(--text);
+      letter-spacing: -0.02em;
+    }
+    .kpi .val.emerald { color: var(--emerald-bright); }
+    .kpi .lbl { font-size: 11px; color: var(--dim); margin-top: 2px; font-weight: 500; }
+
+    /* Cards & Controls */
     .card {
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 16px;
-      padding: 16px;
-      margin-bottom: 14px;
+      padding: 20px;
+      margin-bottom: 16px;
     }
     .card h2 {
-      margin: 0 0 10px;
-      font-size: 13.5px;
-      font-family: ui-monospace, monospace;
-      color: var(--emerald-bright);
-      letter-spacing: 0.04em;
+      margin: 0 0 12px;
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text);
+      letter-spacing: -0.01em;
       display: flex;
       justify-content: space-between;
       align-items: center;
       flex-wrap: wrap;
-      gap: 8px;
+      gap: 10px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
     }
-    .chips, .actions { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 10px; align-items: center; }
+    .sec-kicker {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      color: var(--emerald-bright);
+      margin-right: 8px;
+    }
+    .chips, .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; align-items: center; }
+
     button, .file-lbl, select, input[type="password"], input[type="text"] {
       border: 1px solid var(--border);
-      border-radius: 10px;
+      border-radius: 9px;
       font-size: 12px;
+      font-family: inherit;
       background: var(--surface-alt);
       color: var(--text);
     }
     button, .file-lbl {
       cursor: pointer;
-      padding: 8px 12px;
-      font-weight: 700;
+      padding: 8px 13px;
+      font-weight: 600;
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      transition: transform 0.08s ease, border-color 0.15s ease;
+      transition: background 0.15s ease, border-color 0.15s ease, transform 0.08s ease;
     }
-    button:active, .file-lbl:active { transform: scale(0.98); }
-    button.primary, .file-lbl.primary { background: var(--emerald); color: #031514; border-color: var(--emerald-bright); }
-    button.danger { background: #7f1d1d; border-color: var(--danger); color: #ffe4e6; }
-    button.warn { background: var(--warn); color: #1f1400; border-color: #fbbf24; }
+    button:hover, .file-lbl:hover {
+      background: #202027;
+      border-color: var(--border-strong);
+    }
+    button:active, .file-lbl:active { transform: scale(0.985); }
+    button.primary, .file-lbl.primary {
+      background: #FAFAFA;
+      color: #09090B;
+      border-color: #FFFFFF;
+      font-weight: 700;
+    }
+    button.primary:hover, .file-lbl.primary:hover {
+      background: #E4E4E7;
+    }
+    button.danger {
+      background: rgba(244, 63, 94, 0.1);
+      border-color: rgba(244, 63, 94, 0.35);
+      color: #FDA4AF;
+    }
+    button.danger:hover {
+      background: rgba(244, 63, 94, 0.18);
+      border-color: rgba(244, 63, 94, 0.55);
+    }
+    button.warn {
+      background: rgba(245, 158, 11, 0.1);
+      border-color: rgba(245, 158, 11, 0.35);
+      color: #FCD34D;
+    }
+    button.warn:hover {
+      background: rgba(245, 158, 11, 0.18);
+    }
     select, input[type="password"], input[type="text"] {
-      padding: 8px 10px;
-      font-family: ui-monospace, monospace;
-      background: var(--bg);
+      padding: 8px 11px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11.5px;
+      background: var(--well);
+      outline: none;
     }
-    .row-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+    select:focus, input:focus, textarea:focus {
+      border-color: rgba(16, 185, 129, 0.6);
+    }
+    .row-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
     .toggle-pill {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
-      padding: 6px 10px;
-      border-radius: 10px;
-      background: var(--bg);
+      gap: 7px;
+      padding: 7px 12px;
+      border-radius: 9px;
+      background: var(--well);
       border: 1px solid var(--border);
       font-size: 12px;
-      font-weight: 600;
+      font-weight: 500;
+      color: #E4E4E7;
       cursor: pointer;
     }
+    .toggle-pill input { accent-color: var(--emerald); }
     textarea {
       width: 100%;
-      min-height: 86px;
-      background: var(--bg);
+      min-height: 92px;
+      background: var(--well);
       color: var(--text);
       border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 12px;
-      font-family: ui-monospace, monospace;
-      font-size: 12.5px;
+      border-radius: 11px;
+      padding: 13px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
       resize: vertical;
+      outline: none;
     }
     .out-box {
       margin-top: 10px;
-      background: var(--bg);
-      border: 1px solid var(--surface-alt);
-      border-radius: 12px;
-      padding: 12px;
-      font-family: ui-monospace, monospace;
-      font-size: 12px;
+      background: var(--well);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 13px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11.8px;
+      color: #D4D4D8;
       white-space: pre-wrap;
       word-break: break-word;
-      max-height: 300px;
+      max-height: 310px;
       overflow-y: auto;
     }
     .tok {
-      background: rgba(16, 185, 129, 0.22);
-      border: 1px solid var(--emerald);
-      color: #a7f3d0;
+      background: rgba(16, 185, 129, 0.14);
+      border: 1px solid rgba(16, 185, 129, 0.45);
+      color: #6EE7B7;
       padding: 1px 6px;
-      border-radius: 6px;
-      font-weight: 700;
+      border-radius: 5px;
+      font-weight: 600;
     }
-    .alert-box { border-color: var(--danger); background: rgba(127, 29, 29, 0.35); color: #fecdd3; }
-    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-    @media (max-width: 780px) { .grid-2 { grid-template-columns: 1fr; } }
+    .alert-box {
+      border-color: rgba(244, 63, 94, 0.45);
+      background: rgba(127, 29, 29, 0.22);
+      color: #FECDD3;
+    }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    @media (max-width: 820px) { .grid-2 { grid-template-columns: 1fr; } }
     canvas {
       width: 100%;
       height: auto;
-      border-radius: 12px;
+      border-radius: 11px;
       border: 1px solid var(--border);
-      background: #020b0b;
+      background: #040406;
       display: block;
     }
     .dl-btn {
-      display: inline-block;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
       text-decoration: none;
-      background: var(--emerald);
-      color: #031514;
-      font-weight: 800;
-      font-size: 12.5px;
-      padding: 9px 14px;
-      border-radius: 10px;
+      background: var(--surface-alt);
+      color: var(--text);
+      border: 1px solid var(--border);
+      font-weight: 600;
+      font-size: 12px;
+      padding: 8px 13px;
+      border-radius: 9px;
+      transition: border-color 0.15s ease, background 0.15s ease;
     }
-    .muted-note { font-size: 12px; color: var(--muted); margin: 4px 0 10px; }
+    .dl-btn:hover { background: #202027; border-color: var(--border-strong); }
+    .dl-btn.primary { background: rgba(16, 185, 129, 0.12); color: var(--emerald-bright); border-color: rgba(16, 185, 129, 0.35); }
+    .muted-note { font-size: 12.5px; color: var(--muted); margin: 0 0 11px; }
     a.ext-link {
-      font-size: 11.5px;
-      color: var(--emerald-bright);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      color: var(--muted);
       text-decoration: none;
       border: 1px solid var(--border);
-      padding: 5px 9px;
-      border-radius: 8px;
-      background: var(--bg);
+      padding: 4px 9px;
+      border-radius: 7px;
+      background: var(--well);
+      transition: color 0.15s ease, border-color 0.15s ease;
+    }
+    a.ext-link:hover { color: var(--text); border-color: var(--border-strong); }
+    .sub-pane {
+      margin-top: 14px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
     }
   </style>
 </head>
 <body>
+  <header class="navbar">
+    <div class="nav-inner">
+      <a class="brand" href="#">
+        <img src="logo.png" alt="CipherGateway" />
+        <div>
+          <div class="brand-title">CipherGateway Shield</div>
+          <div class="brand-sub">ZERO-TRUST AI FIREWALL &middot; HTTPS FOR AI</div>
+        </div>
+      </a>
+      <div class="nav-right">
+        <span class="status-pill"><span class="dot-live"></span><span id="localBridgeBadge">BROWSER RAM MODE</span></span>
+        <a class="dl-btn primary" href="https://github.com/Saad200724/CipherGateway/raw/refs/heads/main/CipherGateway-Shield-Android-debug.apk">Android APK</a>
+        <a class="dl-btn" href="https://github.com/Saad200724/CipherGateway" target="_blank" rel="noopener">GitHub</a>
+        <button class="danger" onclick="panicWipeRam()">Wipe RAM Vault</button>
+      </div>
+    </div>
+  </header>
+
   <div class="wrap">
     <section class="hero">
-      <div class="top-bar">
-        <div class="badge-row">
-          <span class="badge">LIVE ON-DEVICE WEB ENGINE</span>
-          <span class="badge">EN + বাংলা (০-৯) + BANGLISH</span>
-          <span class="badge">ZERO DISK STORAGE</span>
-          <span class="badge" id="localBridgeBadge">BROWSER RAM MODE</span>
+      <div class="hero-head">
+        <div>
+          <div class="tag-row">
+            <span class="tag accent">100% ON-DEVICE RAM</span>
+            <span class="tag">EN + বাংলা (০-৯) + BANGLISH</span>
+            <span class="tag">GHOST SYNTHETIC TWINS</span>
+            <span class="tag">OCR &middot; QR &middot; EXIF &middot; PDF &middot; DOCX</span>
+          </div>
+          <h1>Zero-Trust Context Firewall for Generative AI</h1>
+          <p class="sub">
+            Intercepts National IDs, credit cards, bKash/Nagad PINs, API secrets, QR codes, and GPS metadata inside volatile browser RAM before prompts or files reach Gemini, OpenAI, Groq, or ChatGPT.
+          </p>
         </div>
-        <button class="danger" onclick="panicWipeRam()">WIPE RAM VAULT</button>
       </div>
-      <div style="display:flex;align-items:center;gap:12px;margin:4px 0 6px;">
-        <img src="logo.png" alt="CipherGateway Logo" style="width:42px;height:42px;border-radius:10px;flex-shrink:0;" />
-        <h1 style="margin:0;">CipherGateway Shield</h1>
-      </div>
-      <p class="sub">
-        Production Zero-Trust AI Firewall ("HTTPS for AI"). Sanitizes prompts in RAM before sending to Gemini, OpenAI, Groq, or ChatGPT, strips EXIF GPS &amp; QR/PAN leaks from real uploaded photos/screenshots, and redacts PDFs &amp; .env files locally.
-      </p>
       <div class="kpi-grid">
-        <div class="kpi"><div class="val" id="kpiMasked">0</div><div class="lbl">Secrets Shielded in RAM</div></div>
+        <div class="kpi"><div class="val emerald" id="kpiMasked">0</div><div class="lbl">Secrets Shielded in RAM</div></div>
         <div class="kpi"><div class="val" id="kpiBlocked">0</div><div class="lbl">Attacks Quarantined</div></div>
         <div class="kpi"><div class="val" id="kpiLatency">&lt; 0.2 ms</div><div class="lbl">RAM DLP Latency</div></div>
-        <div class="kpi"><div class="val" id="kpiAudit">SHA-256</div><div class="lbl" id="kpiAuditSub">0 Chain Links</div></div>
+        <div class="kpi"><div class="val emerald" id="kpiAudit">SHA-256</div><div class="lbl" id="kpiAuditSub">0 Chain Links</div></div>
       </div>
     </section>
 
-    <!-- 1. REAL SHIELDED AI CHAT & 2-WAY PROMPT FIREWALL -->
+    <!-- 1. SHIELDED AI WORKSPACE -->
     <section class="card">
       <h2>
-        <span>1. SHIELDED AI WORKSPACE &amp; 2-WAY RAM VAULT</span>
+        <span><span class="sec-kicker">01</span>Shielded AI Workspace &amp; 2-Way RAM Vault</span>
         <span style="display:flex;gap:6px;flex-wrap:wrap;">
-          <a class="ext-link" href="https://chatgpt.com" target="_blank" rel="noopener">Open ChatGPT ↗</a>
-          <a class="ext-link" href="https://gemini.google.com" target="_blank" rel="noopener">Open Gemini ↗</a>
-          <a class="ext-link" href="https://claude.ai" target="_blank" rel="noopener">Open Claude ↗</a>
+          <a class="ext-link" href="https://chatgpt.com" target="_blank" rel="noopener">ChatGPT &#8599;</a>
+          <a class="ext-link" href="https://gemini.google.com" target="_blank" rel="noopener">Gemini &#8599;</a>
+          <a class="ext-link" href="https://claude.ai" target="_blank" rel="noopener">Claude &#8599;</a>
         </span>
       </h2>
 
@@ -234,13 +431,13 @@
           <span>Ghost Twin Mode (Format-Preserving Decoys)</span>
         </label>
         <select id="selProvider" onchange="onProviderChange()">
-          <option value="copy">Browser Copy/Paste Mode (ChatGPT / Gemini Web)</option>
-          <option value="gemini">Direct Cloud: Google Gemini (2.5 Flash)</option>
-          <option value="openai">Direct Cloud: OpenAI (GPT-4o-mini)</option>
-          <option value="groq">Direct Cloud: Groq (Llama 3.3 70B)</option>
+          <option value="copy">Copy Safe Prompt (ChatGPT / Gemini Web)</option>
+          <option value="gemini">Direct API: Google Gemini (2.5 Flash)</option>
+          <option value="openai">Direct API: OpenAI (GPT-4o-mini)</option>
+          <option value="groq">Direct API: Groq (Llama 3.3 70B)</option>
           <option value="local_gateway">Local CipherGateway Daemon (:8000 / Ollama)</option>
         </select>
-        <input type="password" id="txtApiKey" placeholder="Optional API Key (RAM-only)" style="min-width:210px;display:none;" />
+        <input type="password" id="txtApiKey" placeholder="Optional API Key (RAM-only)" style="min-width:220px;display:none;" />
       </div>
 
       <div class="chips">
@@ -253,19 +450,19 @@
 
       <textarea id="promptInput" placeholder="Paste any sensitive prompt, BD NID (EN/বাংলা), bKash PIN, card number, or API key..."></textarea>
 
-      <div class="actions" style="margin-top:8px;">
+      <div class="actions" style="margin-top:10px;">
         <button class="primary" id="btnEngageShield" onclick="runPromptShield()">Shield &amp; Copy Safe Prompt</button>
         <button onclick="copyLastSafePrompt()">Copy Safe Prompt</button>
         <button class="warn" onclick="runSelfTestSuite()">Run 6-Vector Self-Test</button>
       </div>
-      <div id="sandboxOut" class="out-box">Sanitized prompt &amp; real AI reply (auto de-masked in RAM) appear here. Zero plaintext leaves your device.</div>
+      <div id="sandboxOut" class="out-box">Sanitized prompt &amp; de-masked AI response appear here. Zero plaintext leaves your device.</div>
 
-      <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--surface-alt);">
-        <div class="muted-note" style="margin:0 0 6px;font-weight:700;color:var(--emerald-bright);">
-          EXTERNAL AI RESPONSE DE-MASKER (Used ChatGPT / Gemini / Claude in another tab? Paste the AI reply below to restore real NID/Phones/Names in RAM):
+      <div class="sub-pane">
+        <div class="muted-note" style="font-weight:600;color:#E4E4E7;">
+          External AI Response De-Masker — paste any ChatGPT / Gemini / Claude reply to restore real values from RAM:
         </div>
-        <textarea id="demaskInput" style="min-height:60px;" placeholder="Paste AI response containing {{CIPHER_*}} tokens or Ghost Twins here..."></textarea>
-        <div class="actions" style="margin-top:6px;">
+        <textarea id="demaskInput" style="min-height:64px;" placeholder="Paste AI response containing {{CIPHER_*}} tokens or Ghost Twins here..."></textarea>
+        <div class="actions" style="margin-top:8px;margin-bottom:0;">
           <button class="primary" onclick="demaskExternalReply()">Restore Real Data from RAM Vault</button>
           <button onclick="copyTextValue('demaskOut')">Copy Restored Output</button>
         </div>
@@ -273,68 +470,64 @@
       </div>
     </section>
 
-    <!-- 2. REAL OPTICAL IMAGE REDACTOR & EXIF GPS STRIPPER -->
+    <!-- 2. OPTICAL IMAGE REDACTOR & EXIF GPS STRIPPER -->
     <section class="card">
       <h2>
-        <span>2. REAL OPTICAL IMAGE REDACTOR (OCR + QR BLACK-BOX + EXIF GPS STRIPPER)</span>
-        <span id="visionBadge" class="badge">READY (DROP / PASTE Ctrl+V ANY PHOTO)</span>
+        <span><span class="sec-kicker">02</span>Optical Image Redactor (OCR + QR Black-Box + EXIF GPS)</span>
+        <span id="visionBadge" class="tag accent">READY (DROP OR Ctrl+V)</span>
       </h2>
       <p class="muted-note">
-        Upload any Credit Card photo, Smart NID, or <code>.env</code> screenshot—or press <strong>Ctrl+V</strong> to paste a screenshot directly. Detects QR codes (jsQR), extracts text pixel boxes (Tesseract OCR or local ONNX Gateway), strips JPEG EXIF GPS coordinates, and lets you download a clean PNG.
+        Upload a Credit Card, Smart NID, or <code>.env</code> screenshot—or press <strong>Ctrl+V</strong>. Scans QR codes (jsQR), redacts OCR bounding boxes (Tesseract / Local ONNX), strips JPEG EXIF GPS metadata, and exports a clean PNG.
       </p>
       <div class="actions">
         <label class="file-lbl primary">
-          Upload Photo / Screenshot / ID
+          Upload Photo / Screenshot
           <input id="imgUploadInput" type="file" accept="image/*" style="display:none" onchange="handleImageUpload(event)" />
         </label>
         <button onclick="flipVisionPreview()">Flip Raw / Safe</button>
-        <button class="primary" onclick="downloadRedactedPng()">Download Safe PNG</button>
+        <button onclick="downloadRedactedPng()">Download Safe PNG</button>
         <button onclick="copyRedactedPng()">Copy Safe PNG</button>
-        <button onclick="runRealSelfTestImage('card')">Test Sample Card (via Real OCR)</button>
-        <button onclick="runRealSelfTestImage('qr_nid')">Test Smart NID + QR (via Real jsQR+OCR)</button>
+        <button onclick="runRealSelfTestImage('card')">Test Card (OCR)</button>
+        <button onclick="runRealSelfTestImage('qr_nid')">Test NID + QR (jsQR)</button>
       </div>
       <div class="grid-2">
         <div>
           <canvas id="visionCanvas" width="760" height="420"></canvas>
         </div>
         <div>
-          <div id="visionLog" class="out-box" style="margin-top:0;min-height:220px;">Upload or paste any image to inspect EXIF GPS metadata, QR codes, and optical PII/PAN redaction.</div>
+          <div id="visionLog" class="out-box" style="margin-top:0;min-height:240px;">Upload or paste any image to inspect EXIF GPS metadata, QR codes, and optical PII/PAN redaction.</div>
         </div>
       </div>
     </section>
 
-    <!-- 3. REAL FILE & MULTI-PAGE PDF SANITIZER + SHA-256 AUDIT LEDGER -->
+    <!-- 3. FILE / OFFICE / PDF SANITIZER + 4. CRYPTOGRAPHIC AUDIT -->
     <div class="grid-2">
       <section class="card">
-        <h2>3. REAL FILE, OFFICE (.DOCX/.XLSX) &amp; PDF SANITIZER</h2>
+        <h2><span><span class="sec-kicker">03</span>File, Office (.docx/.xlsx) &amp; PDF Sanitizer</span></h2>
         <p class="muted-note">
-          Mask complete <code>.docx</code>, <code>.xlsx</code>, <code>.env</code>, <code>.csv</code>, <code>.json</code>, <code>.sql</code>, code files—or upload any <strong><code>.pdf</code></strong> for page-by-page optical redaction &amp; clean download.
+          Mask <code>.docx</code>, <code>.xlsx</code>, <code>.env</code>, <code>.csv</code>, <code>.json</code>, <code>.sql</code>, or multi-page <code>.pdf</code> files locally in RAM.
         </p>
         <div class="actions">
           <label class="file-lbl primary">
-            Upload File / DOCX / XLSX / PDF
+            Upload File / DOCX / PDF
             <input id="filePicker" type="file" accept=".pdf,.docx,.xlsx,.env,.csv,.log,.txt,.json,.py,.js,.yaml,.yml,.sql,.md" style="display:none" onchange="handleRealFileOrPdf(event)" />
           </label>
           <button onclick="downloadSanitizedArtifact()">Download Clean Output</button>
           <button onclick="copySanitizedFileText()">Copy Clean Text</button>
         </div>
-        <div id="fileOut" class="out-box">No file uploaded yet. Full clean file download unlocks immediately after scanning.</div>
+        <div id="fileOut" class="out-box">No file uploaded yet. Clean output download unlocks automatically after scanning.</div>
       </section>
 
       <section class="card">
-        <h2>4. SHA-256 AUDIT CHAIN &amp; TAMPER VERIFIER</h2>
+        <h2><span><span class="sec-kicker">04</span>SHA-256 Audit Chain &amp; Tamper Verifier</span></h2>
         <p class="muted-note">
-          Real Web Crypto SHA-256 hash-chained log of every leak intercepted (zero secrets saved), cryptographic tamper verifier, plus native builds.
+          Cryptographic Web Crypto SHA-256 chain of intercepted events (zero raw secrets stored) with 1-byte tamper verification.
         </p>
         <div class="actions">
-          <button class="primary" onclick="exportAuditCertificate('html')">Export HTML Audit Cert</button>
-          <button onclick="exportAuditCertificate('json')">Export JSON Ledger</button>
-          <button onclick="verifyWebAuditChain(false)">Verify SHA-256 Chain</button>
+          <button class="primary" onclick="exportAuditCertificate('html')">Export HTML Cert</button>
+          <button onclick="exportAuditCertificate('json')">Export JSON</button>
+          <button onclick="verifyWebAuditChain(false)">Verify Chain</button>
           <button class="warn" onclick="verifyWebAuditChain(true)">1-Byte Tamper Test</button>
-        </div>
-        <div class="actions" style="margin-top:6px;">
-          <a class="dl-btn" href="https://github.com/Saad200724/CipherGateway/raw/refs/heads/main/CipherGateway-Shield-Android-debug.apk">Android APK (API 23+)</a>
-          <a class="dl-btn" style="background:var(--surface-alt);color:var(--text);border:1px solid var(--border)" href="https://github.com/Saad200724/CipherGateway" target="_blank" rel="noopener">GitHub Repo &amp; Windows/Extension</a>
         </div>
         <div id="auditFeedOut" class="out-box">SHA-256 audit chain ready. Every local mask/redaction appends a cryptographic proof block here.</div>
       </section>
