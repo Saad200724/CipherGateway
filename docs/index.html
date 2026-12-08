@@ -1305,24 +1305,39 @@
       .hood-board { grid-template-columns: 200px 1fr 340px; }
     }
     @media (max-width: 768px) {
-      .nav-inner { height: 62px; padding: 0 16px; gap: 10px; }
+      .nav-inner { height: 60px; padding: 0 14px; gap: 10px; }
       .nav-status { display: none; }
-      .nav-cta { padding: 7px 13px; font-size: 11.5px; }
-      .hero { padding: 46px 16px 8px; }
+      .nav-cta { padding: 7px 12px; font-size: 11.5px; }
+      .hero { padding: 34px 16px 6px; }
+      .hero-chip-top { width: 62px; height: 62px; margin-bottom: 16px; border-radius: 16px; }
       .hero-badges { gap: 8px; }
       .btn-tour, .btn-store { width: 100%; justify-content: center; }
-      .statement { padding: 36px 16px 52px; }
-      .statement-box { padding: 34px 20px 28px; border-radius: 20px; }
-      .ascii-overlay { padding: 44px 16px; }
-      .steps-sec, .hub-sec, .tour-sec, .inside-sec, .pricing-sec { padding: 48px 0; }
-      .sig-row { grid-template-columns: 1fr; gap: 20px; }
+      .statement { padding: 28px 16px 40px; }
+      .statement-box { padding: 30px 18px 24px; border-radius: 20px; }
+      .ascii-stage { min-height: 300px; }
+      .ascii-overlay { padding: 36px 16px; }
+      .ascii-headline h2 { font-size: 22px; }
+      .steps-sec, .hub-sec, .tour-sec, .inside-sec, .pricing-sec { padding: 44px 0; }
+      .sec-head { margin-bottom: 26px; }
+      .sig-row { grid-template-columns: 1fr; gap: 18px; margin-bottom: 34px; }
+      .sig-card { padding: 14px; font-size: 11px; overflow-x: auto; }
+      .hub-core-wrap { order: -1; height: 126px; margin-bottom: 6px; }
+      .hub-center { width: 84px; height: 84px; border-radius: 20px; }
+      .hub-core-ring { width: 124px; height: 124px; }
+      .hub-core-aura { width: 136px; height: 136px; }
+      .hood-nodes { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; width: 100%; }
+      .hood-logo-box { grid-column: 1 / -1; margin: 0 auto 4px; width: 72px; height: 72px; border-radius: 18px; }
+      .hood-chip { width: 100%; min-width: 0; height: 70px; }
+      .hood-specs { border-left: 2px solid rgba(16, 185, 129, 0.35); padding-left: 16px; gap: 12px; }
+      .hood-spec { position: relative; height: auto; background: rgba(11, 17, 20, 0.85); border-color: rgba(255, 255, 255, 0.08); padding: 14px; }
+      .hood-spec::before { content: ""; position: absolute; left: -22px; top: 20px; width: 10px; height: 10px; border-radius: 50%; background: #10B981; border: 2px solid #050809; }
       .live-kpi-row { width: 100%; display: grid; grid-template-columns: repeat(2, 1fr); }
       .live-kpi { border-right: none; border-bottom: 1px solid rgba(255, 255, 255, 0.07); }
       .wb-tabs { padding: 10px 14px; }
       .tab-group { width: 100%; overflow-x: auto; flex-wrap: nowrap; -webkit-overflow-scrolling: touch; padding-bottom: 4px; }
       .wb-tab { white-space: nowrap; flex-shrink: 0; font-size: 12px; padding: 7px 11px; }
       .wb-col, .wb-pad { padding: 16px; }
-      .bench-card { padding: 28px 18px; border-radius: 20px; }
+      .bench-card { padding: 26px 16px; border-radius: 20px; background: rgba(9, 14, 17, 0.52); backdrop-filter: blur(10px); }
       .bench-cta { width: 100%; justify-content: center; }
     }
     @media (max-width: 480px) {
@@ -1488,7 +1503,7 @@
             <div class="step-item active" data-step="0" onclick="selectHeroStep(0)">
               <div class="step-num">01 / INTERCEPT</div>
               <div class="step-title">Zero-effort capture before cloud transit</div>
-              <p class="step-desc">Hooks prompts, `Win+Shift+S` screenshots, Android Accessibility inputs, Chrome AI tabs, and uploaded PDF/DOCX files.</p>
+              <p class="step-desc">Hooks prompts, <code>Win+Shift+S</code> screenshots, Android Accessibility inputs, Chrome AI tabs, and uploaded PDF/DOCX files.</p>
             </div>
             <div class="step-item" data-step="1" onclick="selectHeroStep(1)">
               <div class="step-num">02 / 11-ENGINE SCAN</div>
@@ -1498,7 +1513,7 @@
             <div class="step-item" data-step="2" onclick="selectHeroStep(2)">
               <div class="step-num">03 / GHOST VAULT</div>
               <div class="step-title">Tokens or Format-Preserving Ghost Twins</div>
-              <p class="step-desc">Replaces secrets in RAM with `{{CIPHER_*}}` tokens or realistic fake twins while blocking disk writes completely.</p>
+              <p class="step-desc">Replaces secrets in RAM with <code>{{CIPHER_*}}</code> tokens or realistic fake twins while blocking disk writes completely.</p>
             </div>
             <div class="step-item" data-step="3" onclick="selectHeroStep(3)">
               <div class="step-num">04 / LOCAL RESTORE</div>
@@ -1537,7 +1552,7 @@ Prompt: "Verify গ্রাহক Rahim Uddin, Smart NID ১৯৯৪১২৩�
             <ul class="sig-bullets">
               <li>Idempotent RAM vault: re-scanning a Ghost Twin never double-masks</li>
               <li>Preserves Luhn-valid card formats, phone prefixes, and Bangla digits</li>
-              <li>Cross-session `demask_any_session` works across any pasted AI reply</li>
+              <li>Cross-session <code>demask_any_session</code> works across any pasted AI reply</li>
             </ul>
           </div>
           <div class="sig-card">
@@ -1551,15 +1566,15 @@ Prompt: "Verify গ্রাহক Rahim Uddin, Smart NID ১৯৯৪১২৩�
         <div class="sig-row">
           <div class="sig-card">
             <div style="color:#FDA4AF;margin-bottom:8px;">// Offline Vision + QR + EXIF GPS</div>
-            <div style="color:#E2E8F0;margin-bottom:10px;">Smart_NID_Photo.jpg -> QR Payload + 13-digit NID + Camera GPS Coordinates</div>
+            <div style="color:#E2E8F0;margin-bottom:10px;">Smart_NID_Photo.jpg -&gt; QR Payload + 13-digit NID + Camera GPS Coordinates</div>
             <div style="color:var(--emerald-bright);">[REDACTED IN RAM] Black-boxed PAN/NID/QR · JPEG APP1 GPS Stripped · Clean PNG Exported</div>
           </div>
           <div>
             <h3>Optical, QR, EXIF GPS &amp; <span class="em-accent">Office/PDF Redaction</span></h3>
-            <p>Screenshots of `.env` terminals, Smart NID photos, and confidential Word/Excel/PDF contracts are redacted on-device before upload.</p>
+            <p>Screenshots of <code>.env</code> terminals, Smart NID photos, and confidential Word/Excel/PDF contracts are redacted on-device before upload.</p>
             <ul class="sig-bullets">
               <li>Tesseract OCR + jsQR in browser; ML Kit on Android; RapidOCR ONNX on Windows</li>
-              <li>In-memory `.docx` &amp; `.xlsx` XML sanitization with `docProps` author scrubbing</li>
+              <li>In-memory <code>.docx</code> &amp; <code>.xlsx</code> XML sanitization with <code>docProps</code> author scrubbing</li>
               <li>Zero-disk multi-page PDF black-boxing with instant Downloads export</li>
             </ul>
           </div>
@@ -2143,8 +2158,8 @@ Prompt: "Verify গ্রাহক Rahim Uddin, Smart NID ১৯৯৪১২৩�
         angle += 0.006;
         ctx.clearRect(0, 0, w, h);
 
-        const R = Math.min(w * 0.42, 410);
-        const r = Math.min(w * 0.18, 175);
+        const R = w < 560 ? Math.max(w * 0.56, 200) : Math.min(w * 0.42, 410);
+        const r = w < 560 ? Math.max(w * 0.24, 86) : Math.min(w * 0.18, 175);
         const ca = Math.cos(angle), sa = Math.sin(angle);
         const cb = Math.cos(angle * 0.7 + 0.45), sb = Math.sin(angle * 0.7 + 0.45);
 
@@ -3253,8 +3268,7 @@ Prompt: "Verify গ্রাহক Rahim Uddin, Smart NID ১৯৯৪১২৩�
 
       const ctx = canvas.getContext("2d");
       const CHARS = " .:-~rcipheCIPHER";
-      let w = 0, h = 0, cols = 0, rows = 0;
-      const CELL = 12;
+      let w = 0, h = 0, cols = 0, rows = 0, cell = 12;
       let mouseX = 0.5, mouseY = 0.5;
       let visible = true;
       let t = 0;
@@ -3263,12 +3277,13 @@ Prompt: "Verify গ্রাহক Rahim Uddin, Smart NID ১৯৯৪১২৩�
         const rect = stage.getBoundingClientRect();
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         w = Math.max(320, Math.floor(rect.width));
-        h = Math.max(320, Math.floor(rect.height));
+        h = Math.max(280, Math.floor(rect.height));
+        cell = w < 640 ? 10 : 12;
         canvas.width = w * dpr;
         canvas.height = h * dpr;
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        cols = Math.ceil(w / CELL);
-        rows = Math.ceil(h / CELL);
+        cols = Math.ceil(w / cell);
+        rows = Math.ceil(h / cell);
       }
 
       stage.addEventListener("mousemove", e => {
@@ -3319,7 +3334,7 @@ Prompt: "Verify গ্রাহক Rahim Uddin, Smart NID ১৯৯৪১২৩�
             ctx.fillStyle = isCyan
               ? `rgba(56, 189, 248, ${alpha})`
               : `rgba(16, 185, 129, ${alpha})`;
-            ctx.fillText(ch, c * CELL, r * CELL + CELL * 0.5);
+            ctx.fillText(ch, c * cell, r * cell + cell * 0.5);
           }
         }
       }
