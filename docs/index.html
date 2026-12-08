@@ -726,15 +726,21 @@
       100% { transform: translateX(-50%); }
     }
     .m-logo-tile {
-      width: 64px;
-      height: 64px;
-      border-radius: 16px;
+      height: 48px;
+      padding: 0 18px;
+      gap: 10px;
+      border-radius: 999px;
       background: linear-gradient(155deg, rgba(15, 23, 27, 0.92), rgba(7, 11, 13, 0.98));
       border: 1px solid rgba(255, 255, 255, 0.08);
       display: inline-flex;
       align-items: center;
       justify-content: center;
       flex-shrink: 0;
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-size: 13px;
+      font-weight: 600;
+      color: #E2E8F0;
+      white-space: nowrap;
       transition: transform 0.2s ease, border-color 0.2s ease;
     }
     .m-logo-tile:hover {
@@ -742,10 +748,11 @@
       border-color: rgba(16, 185, 129, 0.48);
     }
     .m-logo-tile img {
-      width: 28px;
-      height: 28px;
+      width: 22px;
+      height: 22px;
       display: block;
       object-fit: contain;
+      flex-shrink: 0;
     }
 
     /* Section 7: WEB TOUR BEFORE INSTALL (Real Working Workbench) */
@@ -1711,28 +1718,28 @@ Prompt: "Verify গ্রাহক Rahim Uddin, Smart NID ১৯৯৪১২৩�
     <section class="marquee-sec">
       <div class="kicker" style="text-align:center;margin-bottom:20px;">7 AI PLATFORMS &middot; 4 NATIVE BUILDS &middot; ALL SENSITIVE FORMATS</div>
       <div class="marquee-track">
-        <span class="m-logo-tile" title="ChatGPT / OpenAI"><img src="assets/logos/openai.svg" alt="OpenAI ChatGPT" /></span>
-        <span class="m-logo-tile" title="Google Gemini"><img src="assets/logos/googlegemini.svg" alt="Google Gemini" /></span>
-        <span class="m-logo-tile" title="Anthropic Claude"><img src="assets/logos/anthropic.svg" alt="Anthropic Claude" /></span>
-        <span class="m-logo-tile" title="DeepSeek AI"><img src="assets/logos/deepseek.svg" alt="DeepSeek" /></span>
-        <span class="m-logo-tile" title="Perplexity AI"><img src="assets/logos/perplexity.svg" alt="Perplexity" /></span>
-        <span class="m-logo-tile" title="Grok / xAI"><img src="assets/logos/grok.svg" alt="Grok" /></span>
-        <span class="m-logo-tile" title="Google Chrome Extension"><img src="assets/logos/googlechrome.svg" alt="Chrome Extension" /></span>
-        <span class="m-logo-tile" title="Windows 10/11 Sentinel"><img src="assets/logos/windows.svg" alt="Windows" /></span>
-        <span class="m-logo-tile" title="Android Accessibility Shield"><img src="assets/logos/android.svg" alt="Android" /></span>
-        <span class="m-logo-tile" title="Word (.docx) &amp; Excel (.xlsx)"><img src="assets/logos/office.svg" alt="Office Docs" /></span>
-        <span class="m-logo-tile" title="Multi-Page PDF Redactor"><img src="assets/logos/pdf.svg" alt="PDF" /></span>
-        <span class="m-logo-tile" title="ChatGPT / OpenAI"><img src="assets/logos/openai.svg" alt="OpenAI ChatGPT" /></span>
-        <span class="m-logo-tile" title="Google Gemini"><img src="assets/logos/googlegemini.svg" alt="Google Gemini" /></span>
-        <span class="m-logo-tile" title="Anthropic Claude"><img src="assets/logos/anthropic.svg" alt="Anthropic Claude" /></span>
-        <span class="m-logo-tile" title="DeepSeek AI"><img src="assets/logos/deepseek.svg" alt="DeepSeek" /></span>
-        <span class="m-logo-tile" title="Perplexity AI"><img src="assets/logos/perplexity.svg" alt="Perplexity" /></span>
-        <span class="m-logo-tile" title="Grok / xAI"><img src="assets/logos/grok.svg" alt="Grok" /></span>
-        <span class="m-logo-tile" title="Google Chrome Extension"><img src="assets/logos/googlechrome.svg" alt="Chrome Extension" /></span>
-        <span class="m-logo-tile" title="Windows 10/11 Sentinel"><img src="assets/logos/windows.svg" alt="Windows" /></span>
-        <span class="m-logo-tile" title="Android Accessibility Shield"><img src="assets/logos/android.svg" alt="Android" /></span>
-        <span class="m-logo-tile" title="Word (.docx) &amp; Excel (.xlsx)"><img src="assets/logos/office.svg" alt="Office Docs" /></span>
-        <span class="m-logo-tile" title="Multi-Page PDF Redactor"><img src="assets/logos/pdf.svg" alt="PDF" /></span>
+        <span class="m-logo-tile"><img src="assets/logos/openai.svg" alt="ChatGPT" />ChatGPT</span>
+        <span class="m-logo-tile"><img src="assets/logos/googlegemini.svg" alt="Gemini" />Gemini</span>
+        <span class="m-logo-tile"><img src="assets/logos/anthropic.svg" alt="Claude" />Claude</span>
+        <span class="m-logo-tile"><img src="assets/logos/deepseek.svg" alt="DeepSeek" />DeepSeek</span>
+        <span class="m-logo-tile"><img src="assets/logos/perplexity.svg" alt="Perplexity" />Perplexity</span>
+        <span class="m-logo-tile"><img src="assets/logos/grok.svg" alt="Grok" />Grok</span>
+        <span class="m-logo-tile"><img src="assets/logos/googlechrome.svg" alt="Chrome" />Chrome Ext</span>
+        <span class="m-logo-tile"><img src="assets/logos/windows.svg" alt="Windows" />Windows 10/11</span>
+        <span class="m-logo-tile"><img src="assets/logos/android.svg" alt="Android" />Android APK</span>
+        <span class="m-logo-tile"><img src="assets/logos/office.svg" alt="Office" />Word &amp; Excel</span>
+        <span class="m-logo-tile"><img src="assets/logos/pdf.svg" alt="PDF" />PDF Redactor</span>
+        <span class="m-logo-tile"><img src="assets/logos/openai.svg" alt="ChatGPT" />ChatGPT</span>
+        <span class="m-logo-tile"><img src="assets/logos/googlegemini.svg" alt="Gemini" />Gemini</span>
+        <span class="m-logo-tile"><img src="assets/logos/anthropic.svg" alt="Claude" />Claude</span>
+        <span class="m-logo-tile"><img src="assets/logos/deepseek.svg" alt="DeepSeek" />DeepSeek</span>
+        <span class="m-logo-tile"><img src="assets/logos/perplexity.svg" alt="Perplexity" />Perplexity</span>
+        <span class="m-logo-tile"><img src="assets/logos/grok.svg" alt="Grok" />Grok</span>
+        <span class="m-logo-tile"><img src="assets/logos/googlechrome.svg" alt="Chrome" />Chrome Ext</span>
+        <span class="m-logo-tile"><img src="assets/logos/windows.svg" alt="Windows" />Windows 10/11</span>
+        <span class="m-logo-tile"><img src="assets/logos/android.svg" alt="Android" />Android APK</span>
+        <span class="m-logo-tile"><img src="assets/logos/office.svg" alt="Office" />Word &amp; Excel</span>
+        <span class="m-logo-tile"><img src="assets/logos/pdf.svg" alt="PDF" />PDF Redactor</span>
       </div>
     </section>
 
