@@ -695,9 +695,13 @@
     }
     .hub-center img { width: 100%; height: 100%; border-radius: 20px; display: block; }
     @media (max-width: 960px) {
-      .hub-stage { grid-template-columns: 1fr; gap: 18px; }
-      .hub-svg-layer, .hub-col.left .f-card::after, .hub-col.right .f-card::before { display: none; }
-      .hub-core-wrap { height: 150px; }
+      .hub-stage { grid-template-columns: 1fr 120px 1fr; gap: 0; }
+      .hub-center { width: 78px; height: 78px; border-radius: 20px; }
+      .hub-core-ring { width: 112px; height: 112px; }
+      .hub-core-aura { width: 128px; height: 128px; }
+      .f-card { padding: 14px; }
+      .f-card h4 { font-size: 13px; }
+      .f-card p { font-size: 11.5px; }
     }
 
     /* Section 6: Marquee Ticker */
@@ -1326,10 +1330,23 @@
       .sec-head { margin-bottom: 26px; }
       .sig-row { grid-template-columns: 1fr; gap: 18px; margin-bottom: 34px; }
       .sig-card { padding: 14px; font-size: 11px; overflow-x: auto; }
-      .hub-core-wrap { order: -1; height: 126px; margin-bottom: 6px; }
-      .hub-center { width: 84px; height: 84px; border-radius: 20px; }
-      .hub-core-ring { width: 124px; height: 124px; }
-      .hub-core-aura { width: 136px; height: 136px; }
+      .hub-stage { grid-template-columns: 1fr 68px 1fr; gap: 0; }
+      .hub-col { gap: 10px; }
+      .hub-core-wrap { order: 0; height: 120px; margin-bottom: 0; }
+      .hub-center { width: 52px; height: 52px; border-radius: 14px; padding: 3px; }
+      .hub-center img { border-radius: 11px; }
+      .hub-core-ring { width: 72px; height: 72px; }
+      .hub-core-aura { width: 82px; height: 82px; }
+      .hub-col.left .f-card::after, .hub-col.right .f-card::before { width: 6px; height: 6px; }
+      .hub-col.left .f-card::after { right: -3px; }
+      .hub-col.right .f-card::before { left: -3px; }
+      .f-card { padding: 10px 9px; border-radius: 12px; }
+      .f-card-top { gap: 6px; margin-bottom: 4px; }
+      .f-icon { width: 20px; height: 20px; border-radius: 6px; }
+      .f-icon svg { width: 11px; height: 11px; }
+      .f-card h4 { font-size: 10.8px; line-height: 1.2; }
+      .f-card p { font-size: 9.6px; line-height: 1.3; }
+      .f-card kbd { font-size: 8.8px; padding: 0 3px; }
       .hood-board { grid-template-columns: 94px 44px 1fr; }
       .hood-traces { min-width: 44px; }
       .hood-logo-box { width: 60px; height: 60px; border-radius: 15px; }
