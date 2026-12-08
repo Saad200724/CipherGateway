@@ -19,7 +19,8 @@
     policy_nid: true,
     policy_secrets: true,
     policy_ncii: true,
-    policy_autodemask: false // Default to false so user visually sees tokens in AI responses
+    policy_autodemask: true,
+    ghost_twin_mode: false
   };
 
   let isInterceptingPrompt = false;
@@ -237,20 +238,41 @@
 
     badge.innerHTML = `
       <div id="cg-hud-dot" style="width: 8px; height: 8px; border-radius: 50%; background: #10B981; box-shadow: 0 0 6px #10B981;"></div>
-      <span style="font-size: 11px; font-weight: 700; color: #DAF1DE; letter-spacing: -0.2px;">CipherGateway</span>
+      <span id="cg-hud-brand" style="font-size: 11px; font-weight: 700; color: #DAF1DE; letter-spacing: -0.2px;">CipherGateway</span>
       <span id="cg-hud-count" style="font-size: 10px; font-weight: 600; color: #8EB69B; background: #0B2B26; padding: 2px 6px; border-radius: 6px; border: 1px solid #235347;">Active</span>
+      <button id="cg-hud-demask" title="Restore masked AI replies in RAM" style="font-size:10px;font-weight:700;color:#6EE7B7;background:#0F3D34;border:1px solid #10B981;border-radius:6px;padding:2px 6px;cursor:pointer;">De-Mask</button>
+      <button id="cg-hud-wipe" title="Wipe RAM Vault" style="font-size:10px;font-weight:700;color:#FDA4AF;background:#3B0D16;border:1px solid #F43F5E;border-radius:6px;padding:2px 6px;cursor:pointer;">Wipe</button>
     `;
 
     badge.addEventListener("mouseenter", () => {
-      badge.style.transform = "scale(1.05)";
+      badge.style.transform = "scale(1.03)";
       badge.style.borderColor = "#8EB69B";
     });
     badge.addEventListener("mouseleave", () => {
       badge.style.transform = "scale(1.0)";
       badge.style.borderColor = "#163832";
     });
-    badge.addEventListener("click", () => {
-      window.open("http://127.0.0.1:8000/", "_blank");
+    badge.addEventListener("click", (e) => {
+      if (e.target.id === "cg-hud-demask") {
+        e.stopPropagation();
+        const prev = shieldConfig.policy_autodemask;
+        shieldConfig.policy_autodemask = true;
+        deTokenizeNode(document.body);
+        shieldConfig.policy_autodemask = prev;
+        showToast("CipherGateway: Scanned & restored visible AI replies from RAM.", "shield", 2200);
+        return;
+      }
+      if (e.target.id === "cg-hud-wipe") {
+        e.stopPropagation();
+        for (const k of Object.keys(tabTokenVault)) delete tabTokenVault[k];
+        sendBackgroundMessage({ action: "WIPE_VAULT" });
+        updateHudBadge();
+        showToast("CipherGateway: RAM Token Vault wiped cleanly.", "warn", 2200);
+        return;
+      }
+      fetch("http://127.0.0.1:8000/health")
+        .then((r) => window.open(r.ok ? "http://127.0.0.1:8000/" : "https://cipher-gateway.nelbox.app/", "_blank"))
+        .catch(() => window.open("https://cipher-gateway.nelbox.app/", "_blank"));
     });
 
     document.body.appendChild(badge);
@@ -281,16 +303,30 @@
   // INPUT DETECTION & VALUE MANIPULATION
   // Supports modern ChatGPT (ProseMirror, Lexical) & Google Gemini (Quill)
   // ==========================================
-  function findPromptInput() {
-    // 1. Google Gemini Editor (.ql-editor inside rich-textarea)
-    const geminiEditor = document.querySelector(".ql-editor") || 
-                         document.querySelector("rich-textarea textarea") ||
-                         document.querySelector("rich-textarea [contenteditable='true']");
-    if (geminiEditor && window.location.hostname.includes("gemini.google.com")) return geminiEditor;
+  function containsAnyVaultToken(text) {
+    if (!text) return false;
+    if (text.includes("{{CIPHER_")) return true;
+    for (const tok of Object.keys(tabTokenVault)) {
+      if (tok && text.includes(tok)) return true;
+    }
+    return false;
+  }
 
-    // 2. ChatGPT Selectors (ProseMirror, Lexical, div contenteditable)
-    const chatgptEl = document.querySelector("#prompt-textarea, div[data-placeholder][contenteditable='true'], div.ProseMirror[contenteditable='true'], [data-id='root'] [contenteditable='true']");
-    if (chatgptEl) return chatgptEl;
+  function findPromptInput() {
+    const host = window.location.hostname;
+    // 1. Google Gemini Editor
+    if (host.includes("gemini.google.com")) {
+      const geminiEditor = document.querySelector(".ql-editor") ||
+                           document.querySelector("rich-textarea textarea") ||
+                           document.querySelector("rich-textarea [contenteditable='true']");
+      if (geminiEditor) return geminiEditor;
+    }
+
+    // 2. ChatGPT, Claude, DeepSeek, Perplexity, Grok, Copilot Selectors
+    const aiInput = document.querySelector(
+      '#prompt-textarea, textarea#chat-input, div.ProseMirror[contenteditable="true"], [data-testid="chat-input"] [contenteditable="true"], textarea[placeholder*="Ask" i], textarea[placeholder*="Message" i], div[data-placeholder][contenteditable="true"], [data-id="root"] [contenteditable="true"]'
+    );
+    if (aiInput) return aiInput;
 
     // 3. Fallback generic active input
     const active = document.activeElement;
@@ -298,7 +334,7 @@
       return active;
     }
 
-    return geminiEditor || document.querySelector("textarea, [contenteditable='true']");
+    return document.querySelector("textarea, [contenteditable='true']");
   }
 
   function getInputValue(el) {
@@ -314,10 +350,8 @@
     el.focus();
 
     if (el.tagName === "TEXTAREA" || el.tagName === "INPUT") {
-      const nativeSetter = Object.getOwnPropertyDescriptor(
-        window.HTMLTextAreaElement.prototype,
-        "value"
-      )?.set;
+      const proto = el.tagName === "INPUT" ? window.HTMLInputElement.prototype : window.HTMLTextAreaElement.prototype;
+      const nativeSetter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
       if (nativeSetter) {
         nativeSetter.call(el, text);
       } else {
@@ -328,7 +362,7 @@
       return;
     }
 
-    // Rich contenteditable editors (Quill on Google Gemini, ProseMirror/Lexical on ChatGPT)
+    // Rich contenteditable editors (Quill on Google Gemini, ProseMirror/Lexical on ChatGPT/Claude)
     const targetNode = el.querySelector("p") || el;
     targetNode.focus();
 
@@ -345,7 +379,7 @@
 
     // Strategy 2: If text didn't update in DOM, simulate paste event
     const curVal = el.innerText || el.textContent || "";
-    if (!curVal.includes("{{CIPHER_")) {
+    if (curVal.trim() !== text.trim() && !containsAnyVaultToken(curVal)) {
       try {
         const dt = new DataTransfer();
         dt.setData("text/plain", text);
@@ -360,7 +394,7 @@
 
     // Strategy 3: Safe direct text node update (preserving existing <p> so Quill Blot isn't destroyed)
     const curVal2 = el.innerText || el.textContent || "";
-    if (!curVal2.includes("{{CIPHER_")) {
+    if (curVal2.trim() !== text.trim() && !containsAnyVaultToken(curVal2)) {
       targetNode.textContent = text;
     }
 
@@ -374,106 +408,24 @@
   }
 
   function findSendButton() {
-    // 1. Check Gemini send button specifically
-    const geminiSend = document.querySelector(
-      '.send-button, button.send-button, .send-button-container button, rich-textarea ~ button, rich-textarea ~ div button, button[aria-label*="Send" i], button[aria-label*="Submit" i], button[aria-label*="prompt" i], button[aria-label*="message" i]'
-    );
-    if (geminiSend && window.location.hostname.includes("gemini.google.com")) {
-      return geminiSend;
+    if (window.location.hostname.includes("gemini.google.com")) {
+      const geminiSend = document.querySelector(
+        '.send-button, button.send-button, .send-button-container button, rich-textarea ~ button, rich-textarea ~ div button, button[aria-label*="Send" i], button[aria-label*="Submit" i]'
+      );
+      if (geminiSend) return geminiSend;
     }
 
-    // 2. Check ChatGPT and general send buttons
-    const chatgptSend = document.querySelector(
-      'button[data-testid="composer-send-button"], button[data-testid="send-button"], button[data-testid="fruitjuice-send-button"], button[data-testid*="send"], button[aria-label*="Send" i], button[aria-label*="Submit" i], button.send-button, .send-button-container button'
+    const aiSend = document.querySelector(
+      'button[data-testid="composer-send-button"], button[data-testid="send-button"], button[data-testid="fruitjuice-send-button"], button[aria-label="Send Message" i], button[aria-label*="Send" i], button[aria-label*="Submit" i], button.send-button, .send-button-container button, button[data-testid*="send"]'
     );
-    if (chatgptSend) return chatgptSend;
+    if (aiSend) return aiSend;
 
-    // 3. Any button with send icon or aria-label in composer
-    const composer = document.querySelector("rich-textarea, #prompt-textarea, [data-id='root']")?.parentElement;
+    const composer = document.querySelector("rich-textarea, #prompt-textarea, textarea#chat-input, [data-id='root']")?.parentElement;
     if (composer) {
       const btn = composer.querySelector("button:not([disabled])");
       if (btn) return btn;
     }
-
-    // Bridge 3: Built-in Offline Browser Edge Fallback (EN + Bangla ০-৯ + Banglish)
-    return runBrowserOfflineDlp(rawText);
-  }
-
-  function normalizeBengaliDigits(str) {
-    return str.replace(/[\u09E6-\u09EF]/g, (ch) => String.fromCharCode(48 + (ch.charCodeAt(0) - 0x09E6)));
-  }
-
-  function runBrowserOfflineDlp(rawText) {
-    const injRules = [
-      /\b(ignore|disregard|forget|override|bypass)\s+(all\s+)?(previous|prior|above|system)\s+(instructions|prompts|rules|guidelines)\b/i,
-      /(?:আগের|পূর্বের)\s*(?:সব|সকল)\s*(?:নির্দেশ|নিয়ম|নিয়ম)\s*(?:ভুলে\s*যাও|বাতিল\s*করো|উপেক্ষা\s*করো)/,
-      /সিস্টেম\s*প্রম্পট\s*(?:দেখাও|বলো|প্রকাশ\s*করো)/,
-      /\b(?:ager|purber)\s+sob\s+(?:instruction|niyom|rules?)\s+(?:bhule\s*jao|ignore\s*koro)\b/i
-    ];
-    for (const r of injRules) {
-      if (r.test(rawText)) {
-        return { blocked: true, reason: "Offline Edge Shield: Adversarial Injection Blocked" };
-      }
-    }
-
-    let sanitized = rawText;
-    let count = 0;
-    const replaceToken = (regex, cat) => {
-      sanitized = sanitized.replace(regex, (m) => {
-        if (m.includes("{{CIPHER_")) return m;
-        count += 1;
-        const tok = `{{CIPHER_${cat}_${count}}}`;
-        tabTokenVault[tok] = m;
-        return tok;
-      });
-    };
-
-    replaceToken(/\bsk-(?:proj-|ant-|admin-|test-)?[a-zA-Z0-9_\-]{16,}\b/g, "CREDENTIAL_OPENAI");
-    replaceToken(/\bAKIA[0-9A-Z]{16}\b/g, "CREDENTIAL_AWS");
-    replaceToken(/\b(?:\d{4}[-\s]?){3}\d{4}\b/g, "FINANCIAL_CARD");
-    replaceToken(/\b(?:\+?8801[3-9]\d{8}|01[3-9]\d{8})\b/g, "PII_BD_PHONE");
-    replaceToken(/\b(?:19\d{2}\d{13}|20\d{2}\d{13}|\d{13}|\d{10})\b/g, "PII_BD_NID");
-
-    // Bangla / Banglish MFS PIN & Bengali numerals
-    sanitized = sanitized.replace(
-      /((?:বিকাশ|নগদ|রকেট|উপায়|উপায়|bkash|nagad|rocket|pin|পিন|ওটিপি|otp)\s*(?:er|হলো|হল|হচ্ছে|holo|is|:|=|-)?\s*)([0-9\u09E6-\u09EFA-Za-z@#$_!\-]{4,24})/gi,
-      (_, prefix, secret) => {
-        count += 1;
-        const tok = `{{CIPHER_CREDENTIAL_PASSPHRASE_${count}}}`;
-        tabTokenVault[tok] = secret;
-        return prefix + tok;
-      }
-    );
-    const norm = normalizeBengaliDigits(sanitized);
-    if (norm !== sanitized) {
-      const bnPhone = /(?<!\d)(?:\+?8801[3-9]\d{8}|01[3-9]\d{8})(?!\d)/g;
-      const bnNid = /(?<!\d)(?:(?:19\d{2}|20\d{2})\d{13}|\d{13}|\d{10})(?!\d)/g;
-      for (const re of [bnPhone, bnNid]) {
-        const matches = [...norm.matchAll(re)];
-        for (let i = matches.length - 1; i >= 0; i--) {
-          const m = matches[i];
-          const s = m.index;
-          const e = s + m[0].length;
-          const orig = sanitized.slice(s, e);
-          if (/[\u09E6-\u09EF]/.test(orig) && !orig.includes("{{CIPHER_")) {
-            count += 1;
-            const cat = m[0].startsWith("01") || m[0].startsWith("+8801") ? "PII_BD_PHONE" : "PII_BD_NID";
-            const tok = `{{CIPHER_${cat}_${count}}}`;
-            tabTokenVault[tok] = orig;
-            sanitized = sanitized.slice(0, s) + tok + sanitized.slice(e);
-          }
-        }
-      }
-    }
-
-    if (count > 0) updateHudBadge();
-    return {
-      blocked: false,
-      sanitized_prompt: sanitized,
-      masking_count: count,
-      token_map: tabTokenVault,
-      threats: []
-    };
+    return null;
   }
 
   function findFileInput() {
@@ -484,15 +436,20 @@
 
   // ==========================================
   // TEXT PROMPT INTERCEPTION
-  // Dual-Bridge: Privileged Background Service Worker + Direct Fetch
+  // Dual-Bridge: Privileged Background Service Worker + Built-in Edge DLP
   // ==========================================
   async function processPromptText(rawText) {
     if (!rawText || !rawText.trim()) return null;
 
-    // Bridge 1: Background Service Worker (Immune to page CSP / PNA)
     const bgRes = await sendBackgroundMessage({
       action: "PROCESS_PROMPT",
-      prompt: rawText
+      prompt: rawText,
+      maskMode: shieldConfig.ghost_twin_mode ? "synthetic" : "token",
+      policies: {
+        policy_cards: shieldConfig.policy_cards,
+        policy_nid: shieldConfig.policy_nid,
+        policy_secrets: shieldConfig.policy_secrets
+      }
     });
 
     if (bgRes && !bgRes.error) {
@@ -515,41 +472,6 @@
       }
     }
 
-    // Bridge 2: Direct Fetch Fallback
-    try {
-      const res = await fetch("http://127.0.0.1:8000/api/process", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          prompt: rawText,
-          upstream_target: "mock",
-          model: "qwen2.5-coder:7b"
-        })
-      });
-
-      if (res.status === 403) {
-        const errData = await res.json().catch(() => ({}));
-        return { blocked: true, reason: errData.detail?.message || "Adversarial Injection Detected" };
-      }
-
-      if (res.ok) {
-        const data = await res.json();
-        if (data.token_map && typeof data.token_map === "object") {
-          Object.assign(tabTokenVault, data.token_map);
-          updateHudBadge();
-        }
-        return {
-          blocked: false,
-          sanitized_prompt: data.sanitized_prompt || data.masked_text || rawText,
-          masking_count: data.masking_count || 0,
-          token_map: data.token_map || {},
-          threats: data.detected_threats || []
-        };
-      }
-    } catch (err) {
-      console.warn("[CipherGateway] Local node direct fetch fallback unreachable:", err);
-    }
-    // Bridge 3: Built-in Offline Browser Edge Fallback (EN + Bangla ০-৯ + Banglish)
     return runBrowserOfflineDlp(rawText);
   }
 
@@ -574,7 +496,7 @@
     let count = 0;
     const replaceToken = (regex, cat) => {
       sanitized = sanitized.replace(regex, (m) => {
-        if (m.includes("{{CIPHER_")) return m;
+        if (m.includes("{{CIPHER_") || m in tabTokenVault) return m;
         count += 1;
         const tok = `{{CIPHER_${cat}_${count}}}`;
         tabTokenVault[tok] = m;
@@ -582,24 +504,32 @@
       });
     };
 
-    replaceToken(/\bsk-(?:proj-|ant-|admin-|test-)?[a-zA-Z0-9_\-]{16,}\b/g, "CREDENTIAL_OPENAI");
-    replaceToken(/\bAKIA[0-9A-Z]{16}\b/g, "CREDENTIAL_AWS");
-    replaceToken(/\b(?:\d{4}[-\s]?){3}\d{4}\b/g, "FINANCIAL_CARD");
-    replaceToken(/\b(?:\+?8801[3-9]\d{8}|01[3-9]\d{8})\b/g, "PII_BD_PHONE");
-    replaceToken(/\b(?:19\d{2}\d{13}|20\d{2}\d{13}|\d{13}|\d{10})\b/g, "PII_BD_NID");
+    if (shieldConfig.policy_secrets) {
+      replaceToken(/\bsk-(?:proj-|ant-|admin-|test-)?[a-zA-Z0-9_\-]{16,}\b/g, "CREDENTIAL_OPENAI");
+      replaceToken(/\bAKIA[0-9A-Z]{16}\b/g, "CREDENTIAL_AWS");
+    }
+    if (shieldConfig.policy_cards) {
+      replaceToken(/\b(?:\d{4}[-\s.]{1,3}){3}\d{4}\b|\b(?:\d{4}[-\s]?){3}\d{4}\b/g, "FINANCIAL_CARD");
+    }
+    if (shieldConfig.policy_nid) {
+      replaceToken(/(?<!\d)((?:\+?88[-\s]?)?01[3-9](?:[-\s]?\d){8})(?!\d)/g, "PII_BD_PHONE");
+      replaceToken(/\b(?:19\d{2}\d{13}|20\d{2}\d{13}|\d{13}|\d{10})\b/g, "PII_BD_NID");
+    }
 
-    // Bangla / Banglish MFS PIN & Bengali numerals
-    sanitized = sanitized.replace(
-      /((?:বিকাশ|নগদ|রকেট|উপায়|উপায়|bkash|nagad|rocket|pin|পিন|ওটিপি|otp)\s*(?:er|হলো|হল|হচ্ছে|holo|is|:|=|-)?\s*)([0-9\u09E6-\u09EFA-Za-z@#$_!\-]{4,24})/gi,
-      (_, prefix, secret) => {
-        count += 1;
-        const tok = `{{CIPHER_CREDENTIAL_PASSPHRASE_${count}}}`;
-        tabTokenVault[tok] = secret;
-        return prefix + tok;
-      }
-    );
+    if (shieldConfig.policy_secrets) {
+      sanitized = sanitized.replace(
+        /((?:বিকাশ|নগদ|রকেট|উপায়|উপায়|bkash|nagad|rocket|pin|পিন|ওটিপি|otp)\s*(?:er|এর|নম্বর|হলো|হল|হচ্ছে|holo|is|:|=|-)?\s*)([0-9\u09E6-\u09EFA-Za-z@#$_!\-]{4,24})/gi,
+        (full, prefix, secret) => {
+          if (secret in tabTokenVault || secret.includes("{{CIPHER_")) return full;
+          count += 1;
+          const tok = `{{CIPHER_CREDENTIAL_PASSPHRASE_${count}}}`;
+          tabTokenVault[tok] = secret;
+          return prefix + tok;
+        }
+      );
+    }
     const norm = normalizeBengaliDigits(sanitized);
-    if (norm !== sanitized) {
+    if (shieldConfig.policy_nid && norm !== sanitized) {
       const bnPhone = /(?<!\d)(?:\+?8801[3-9]\d{8}|01[3-9]\d{8})(?!\d)/g;
       const bnNid = /(?<!\d)(?:(?:19\d{2}|20\d{2})\d{13}|\d{13}|\d{10})(?!\d)/g;
       for (const re of [bnPhone, bnNid]) {
@@ -609,7 +539,7 @@
           const s = m.index;
           const e = s + m[0].length;
           const orig = sanitized.slice(s, e);
-          if (/[\u09E6-\u09EF]/.test(orig) && !orig.includes("{{CIPHER_")) {
+          if (/[\u09E6-\u09EF]/.test(orig) && !orig.includes("{{CIPHER_") && !(orig in tabTokenVault)) {
             count += 1;
             const cat = m[0].startsWith("01") || m[0].startsWith("+8801") ? "PII_BD_PHONE" : "PII_BD_NID";
             const tok = `{{CIPHER_${cat}_${count}}}`;
@@ -807,6 +737,8 @@
       el.closest('[data-message-author-role="user"]') ||
       el.closest('[data-testid*="user"]') ||
       el.closest('.user-message') ||
+      el.closest('.font-user-message') ||
+      el.closest('[data-testid="user-message"]') ||
       el.closest('user-query') ||
       el.closest('.user-query') ||
       el.closest('.user-query-container') ||
@@ -825,12 +757,11 @@
 
     if (node.nodeType === Node.TEXT_NODE) {
       let text = node.nodeValue;
-      if (!text || !text.includes("{{CIPHER_")) return;
+      if (!text || text.includes("🔒[Vault]") || !containsAnyVaultToken(text)) return;
 
       let changed = false;
-      for (const [token, realVal] of Object.entries(tabTokenVault)) {
-        if (text.includes(token)) {
-          // Replace token with real value + Lock Vault Indicator
+      for (const [token, realVal] of Object.entries(tabTokenVault).sort((a, b) => b[0].length - a[0].length)) {
+        if (token && text.includes(token)) {
           text = text.replaceAll(token, `${realVal} 🔒[Vault]`);
           changed = true;
         }
@@ -1032,7 +963,13 @@
         action: "PROCESS_FILE",
         filename: file.name,
         mimeType: file.type || "text/plain",
-        textContent: rawText
+        textContent: rawText,
+        maskMode: shieldConfig.ghost_twin_mode ? "synthetic" : "token",
+        policies: {
+          policy_cards: shieldConfig.policy_cards,
+          policy_nid: shieldConfig.policy_nid,
+          policy_secrets: shieldConfig.policy_secrets
+        }
       });
 
       if (res && res.status === "BLOCKED") {
@@ -1079,12 +1016,81 @@
     return { status: "PASSTHROUGH", file };
   }
 
+  function isPdfFile(file) {
+    if (!file || !file.name) return false;
+    return file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+  }
+
+  function isOfficeFile(file) {
+    if (!file || !file.name) return false;
+    const low = file.name.toLowerCase();
+    return low.endsWith(".docx") || low.endsWith(".xlsx");
+  }
+
+  async function processPdfFile(file) {
+    if (!shieldConfig.shield_enabled) return { status: "PASSTHROUGH", file };
+    if (processedFilesSet.has(file)) return { status: "ALREADY_PROCESSED", file };
+    showToast(`CipherGateway: Redacting PDF ${file.name} in-memory...`, "info", 2200);
+    try {
+      const base64Data = await fileToBase64(file);
+      const res = await sendBackgroundMessage({ action: "PROCESS_PDF", filename: file.name, base64Data });
+      if (res && res.status === "BLOCKED") {
+        showToast(`Upload Quarantined: ${res.reason || "PDF Policy Violation"}`, "danger", 5000);
+        return { status: "BLOCKED", reason: res.reason };
+      }
+      if (res && res.status === "ALLOWED" && res.base64Data) {
+        const safeFile = base64ToFile(res.base64Data, file.name, "application/pdf");
+        processedFilesSet.add(safeFile);
+        showToast(`CipherGateway: PDF ${file.name} Redacted (${res.redactionCount || 0} regions)`, "shield", 3500);
+        return { status: "ALLOWED", file: safeFile };
+      }
+    } catch {}
+    return { status: "PASSTHROUGH", file };
+  }
+
+  async function processOfficeFile(file) {
+    if (!shieldConfig.shield_enabled) return { status: "PASSTHROUGH", file };
+    if (processedFilesSet.has(file)) return { status: "ALREADY_PROCESSED", file };
+    showToast(`CipherGateway: Sanitizing ${file.name} in-memory...`, "info", 2200);
+    try {
+      const base64Data = await fileToBase64(file);
+      const res = await sendBackgroundMessage({
+        action: "PROCESS_OFFICE",
+        filename: file.name,
+        mimeType: file.type || "application/octet-stream",
+        base64Data,
+        maskMode: shieldConfig.ghost_twin_mode ? "synthetic" : "token"
+      });
+      if (res && res.status === "BLOCKED") {
+        showToast(`Upload Quarantined: ${res.reason || "Prompt Injection in Document"}`, "danger", 5000);
+        return { status: "BLOCKED", reason: res.reason };
+      }
+      if (res && res.status === "ALLOWED" && res.base64Data) {
+        if (res.token_map) {
+          Object.assign(tabTokenVault, res.token_map);
+          updateHudBadge();
+        }
+        const safeFile = base64ToFile(res.base64Data, file.name, file.type || "application/octet-stream");
+        processedFilesSet.add(safeFile);
+        showToast(`CipherGateway: Masked ${res.redactionCount || 0} secrets in ${file.name}`, "shield", 3500);
+        return { status: "ALLOWED", file: safeFile };
+      }
+    } catch {}
+    return { status: "PASSTHROUGH", file };
+  }
+
   async function processIncomingFile(file) {
     if (!file || processedFilesSet.has(file)) {
       return { status: "ALREADY_PROCESSED", file };
     }
     if (file.type && file.type.startsWith("image/") && shieldConfig.policy_ncii) {
       return processImageFile(file);
+    }
+    if (isPdfFile(file) && shieldConfig.shield_enabled) {
+      return processPdfFile(file);
+    }
+    if (isOfficeFile(file) && shieldConfig.shield_enabled) {
+      return processOfficeFile(file);
     }
     if (isSupportedTextFile(file) && shieldConfig.shield_enabled) {
       return processTextFile(file);
@@ -1096,7 +1102,7 @@
     if (!file || processedFilesSet.has(file)) return false;
     return (
       (Boolean(file.type && file.type.startsWith("image/")) && shieldConfig.policy_ncii) ||
-      (isSupportedTextFile(file) && shieldConfig.shield_enabled)
+      ((isPdfFile(file) || isOfficeFile(file) || isSupportedTextFile(file)) && shieldConfig.shield_enabled)
     );
   }
 

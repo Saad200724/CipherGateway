@@ -4,8 +4,9 @@ import socket
 import sys
 import time
 import base64
-from typing import Optional, List
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect, UploadFile, File, HTTPException, Response, Request
+import copy
+from typing import Optional, List, Dict, Any
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect, UploadFile, File, HTTPException, Response, Request, Query
 from fastapi.responses import HTMLResponse, FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
@@ -15,6 +16,7 @@ from PIL import Image, ImageDraw, ImageFont
 from core.proxy import proxy_router, intercept_inspect, InterceptRequest
 from core.detector import detect_all_threats
 from core.injection_shield import analyze_prompt_injection
+from core.office_sanitizer import generate_sample_confidential_docx, sanitize_office_bytes
 from core.telemetry import telemetry_hub
 from core.hardware_scaler import hardware_scaler
 from core.vault import vault_instance
@@ -41,10 +43,17 @@ app.add_middleware(
     allow_origins=[
         "https://chatgpt.com",
         "https://gemini.google.com",
+        "https://claude.ai",
+        "https://chat.deepseek.com",
+        "https://www.perplexity.ai",
+        "https://perplexity.ai",
+        "https://grok.com",
+        "https://copilot.microsoft.com",
+        "https://cipher-gateway.nelbox.app",
         "http://localhost:8000",
         "http://127.0.0.1:8000"
     ],
-    allow_origin_regex=r"^https://(chatgpt\.com|gemini\.google\.com)|chrome-extension://.*|http://(localhost|127\.0\.0\.1)(:\d+)?$",
+    allow_origin_regex=r"^https://(chatgpt\.com|gemini\.google\.com|claude\.ai|chat\.deepseek\.com|(?:www\.)?perplexity\.ai|grok\.com|copilot\.microsoft\.com|cipher-gateway\.nelbox\.app)|chrome-extension://.*|http://(localhost|127\.0\.0\.1)(:\d+)?$",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -426,6 +435,9 @@ async def gateway_process_file(file: UploadFile = File(...)):
         raise HTTPException(status_code=413, detail="File exceeds 2 MB in-memory DLP limit.")
 
     filename = file.filename or "uploaded.txt"
+    if filename.lower().endswith((".docx", ".xlsx")):
+        return await gateway_process_office_bytes(raw_bytes, filename, mask_mode="token", start_time=start_time)
+
     raw_text = raw_bytes.decode("utf-8", errors="replace")
     inj = analyze_prompt_injection(raw_text)
     if inj["is_blocked"]:
@@ -608,6 +620,120 @@ async def gateway_wiretap(limit: int = 25):
     """Returns recent sanitized outbound payloads proving zero raw secrets leave localhost."""
     items = list(reversed(telemetry_hub.wiretap_log))[:max(1, min(limit, 50))]
     return {"wiretap_log": items, "items": items}
+
+
+async def gateway_process_office_bytes(
+    raw_bytes: bytes,
+    filename: str,
+    mask_mode: str = "token",
+    start_time: Optional[float] = None,
+) -> Dict[str, Any]:
+    t0 = start_time or time.perf_counter()
+    try:
+        res = sanitize_office_bytes(raw_bytes, filename, mask_mode=mask_mode)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+    if res["status"] == "BLOCKED":
+        latency_ms = round((time.perf_counter() - t0) * 1000, 2)
+        telemetry_hub.record_wiretap(
+            channel=f"OFFICE_DLP ({filename})",
+            sanitized_payload=f"[HTTP 403 QUARANTINED] {res.get('reason', 'Indirect injection')}",
+            metadata={"status": "BLOCKED", "risk_score": res.get("risk_score", 85)},
+        )
+        await telemetry_hub.record_event(
+            event_type="INJECTION_BLOCKED",
+            details={"filename": filename, "risk_score": res.get("risk_score", 85), "action": "OFFICE_QUARANTINED"},
+            latency_ms=latency_ms,
+        )
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "error": "CIPHERGATEWAY_OFFICE_INJECTION_BLOCKED",
+                "message": f"Indirect prompt injection detected inside {filename}. Upload blocked.",
+                "reasons": res.get("reasons", []),
+            },
+        )
+
+    b64_out = base64.b64encode(res["sanitized_bytes"]).decode("ascii")
+    latency_ms = round((time.perf_counter() - t0) * 1000, 2)
+    telemetry_hub.record_wiretap(
+        channel=f"OFFICE_DLP ({filename})",
+        sanitized_payload=res["preview_text"][:1000],
+        metadata={"mask_count": res["masking_count"], "filename": filename},
+    )
+    await telemetry_hub.record_event(
+        event_type="FILE_DLP_SANITIZED" if res["masking_count"] > 0 else "FILE_SCANNED_CLEAN",
+        details={
+            "filename": filename,
+            "mask_count": res["masking_count"],
+            "tokens": list(res["token_map"].keys()),
+            "threats": [t["description"] for t in res["detected_threats"]],
+        },
+        latency_ms=latency_ms,
+    )
+    return {
+        "status": res["status"],
+        "filename": res["filename"],
+        "sanitized_base64": b64_out,
+        "sanitized_content": res["preview_text"],
+        "preview_text": res["preview_text"],
+        "masking_count": res["masking_count"],
+        "detected_threats": res["detected_threats"],
+        "token_map": res["token_map"],
+        "session_id": res["session_id"],
+        "latency_ms": latency_ms,
+    }
+
+
+@app.post("/api/gateway/process-office")
+async def gateway_process_office(
+    file: UploadFile = File(...),
+    mask_mode: str = Query("token"),
+    request: Request = None,
+):
+    """Sanitizes Word (.docx) & Excel (.xlsx) documents in memory, scrubbing secrets and author metadata."""
+    raw_bytes = await file.read()
+    if len(raw_bytes) > 5 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Office document exceeds 5 MB in-memory DLP limit.")
+    hdr_mode = request.headers.get("X-Cipher-Mask-Mode") if request else None
+    mode = (hdr_mode or mask_mode or "token").strip().lower()
+    return await gateway_process_office_bytes(raw_bytes, file.filename or "document.docx", mask_mode=mode)
+
+
+@app.get("/api/gateway/sample-docx")
+async def gateway_sample_docx():
+    """Generates a confidential sample Word (.docx) KYC contract in RAM for one-click testing."""
+    return Response(
+        content=generate_sample_confidential_docx(),
+        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        headers={"Content-Disposition": "attachment; filename=sample_kyc_contract.docx"},
+    )
+
+
+class AuditVerifyBody(BaseModel):
+    audit_chain: Optional[List[Dict[str, Any]]] = None
+    simulate_tamper: bool = False
+
+
+@app.post("/api/gateway/audit-verify")
+async def gateway_audit_verify(body: AuditVerifyBody):
+    """Mathematically verifies SHA-256 chain integrity (or proves 1-byte tamper detection on a cloned ledger)."""
+    if body.audit_chain is not None:
+        target_chain = copy.deepcopy(body.audit_chain)
+    else:
+        if not telemetry_hub.audit_chain:
+            await telemetry_hub.record_event("AUDIT_BASELINE_SEED", {"status": "INITIALIZED", "channel": "AUDIT_VERIFIER"}, 0.1)
+        target_chain = copy.deepcopy(telemetry_hub.audit_chain)
+
+    if body.simulate_tamper and target_chain:
+        meta = dict(target_chain[0].get("metadata") or {})
+        meta["mask_count"] = 999999
+        target_chain[0]["metadata"] = meta
+
+    result = telemetry_hub.verify_external_chain(target_chain)
+    result["simulated_tamper"] = body.simulate_tamper
+    return result
 
 
 @app.get("/api/gateway/audit-export")

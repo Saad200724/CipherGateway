@@ -32,6 +32,9 @@ document.addEventListener("DOMContentLoaded", () => {
   const policySecrets = document.getElementById("policySecrets");
   const policyNcii = document.getElementById("policyNcii");
   const policyDemask = document.getElementById("policyDemask");
+  const ghostTwinMode = document.getElementById("ghostTwinMode");
+  const wipeBtn = document.getElementById("wipeBtn");
+  let localNodeOnline = false;
 
   // Load persisted state from chrome.storage.local
   chrome.storage.local.get({
@@ -40,7 +43,8 @@ document.addEventListener("DOMContentLoaded", () => {
     policy_nid: true,
     policy_secrets: true,
     policy_ncii: true,
-    policy_autodemask: false, // Default to false so user/judges visibly see tokens in AI responses
+    policy_autodemask: true,
+    ghost_twin_mode: false,
     prompts_masked: 0,
     images_redacted: 0,
     threats_blocked: 0
@@ -55,6 +59,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (policySecrets) policySecrets.checked = Boolean(data.policy_secrets);
     if (policyNcii) policyNcii.checked = Boolean(data.policy_ncii);
     if (policyDemask) policyDemask.checked = Boolean(data.policy_autodemask);
+    if (ghostTwinMode) ghostTwinMode.checked = Boolean(data.ghost_twin_mode);
 
     if (promptsCount) promptsCount.textContent = (data.prompts_masked || 0).toLocaleString();
     if (imagesCount) imagesCount.textContent = (data.images_redacted || 0).toLocaleString();
@@ -84,11 +89,13 @@ document.addEventListener("DOMContentLoaded", () => {
   bindPolicy(policySecrets, "policy_secrets");
   bindPolicy(policyNcii, "policy_ncii");
   bindPolicy(policyDemask, "policy_autodemask");
+  bindPolicy(ghostTwinMode, "ghost_twin_mode");
 
   // Check Adaptive Hardware Engine Node Health (Dual Bridge + Browser Edge Fallback)
   const applyHealth = (health) => {
     if (statusDot) statusDot.className = "pulse-dot";
     const mode = (health && health.engine_mode) || "LITE";
+    localNodeOnline = mode !== "EDGE";
     if (statusLabel) {
       if (mode === "PRO") {
         statusLabel.textContent = "Engine: PRO (Ollama GPU)";
@@ -101,8 +108,9 @@ document.addEventListener("DOMContentLoaded", () => {
   };
 
   const markOffline = () => {
-    if (statusDot) statusDot.className = "pulse-dot offline";
-    if (statusLabel) statusLabel.textContent = "Node Offline (Port 8000)";
+    localNodeOnline = false;
+    if (statusDot) statusDot.className = "pulse-dot";
+    if (statusLabel) statusLabel.textContent = "Engine: EDGE (Browser-Native)";
   };
 
   try {
@@ -124,10 +132,20 @@ document.addEventListener("DOMContentLoaded", () => {
       .catch(markOffline);
   }
 
-  // Open Web Dashboard Monitor
+  if (wipeBtn) {
+    wipeBtn.addEventListener("click", () => {
+      chrome.runtime.sendMessage({ action: "WIPE_VAULT" });
+      chrome.storage.local.set({ prompts_masked: 0, images_redacted: 0, threats_blocked: 0 });
+      if (promptsCount) promptsCount.textContent = "0";
+      if (imagesCount) imagesCount.textContent = "0";
+      if (threatsCount) threatsCount.textContent = "0";
+    });
+  }
+
+  // Open Web Dashboard Monitor (Local SOC when online, else hosted Web App)
   if (dashboardBtn) {
     dashboardBtn.addEventListener("click", () => {
-      chrome.tabs.create({ url: "http://127.0.0.1:8000/" });
+      chrome.tabs.create({ url: localNodeOnline ? "http://127.0.0.1:8000/" : "https://cipher-gateway.nelbox.app/" });
     });
   }
 });

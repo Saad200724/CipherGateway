@@ -76,20 +76,54 @@ class TelemetryBroadcaster:
             self.audit_chain.pop(0)
         return entry
 
+    @staticmethod
+    def verify_external_chain(chain: List[Dict[str, Any]]) -> Dict[str, Any]:
+        """Verifies cryptographic integrity of an audit chain and pinpoints any tampered block."""
+        if not chain:
+            return {
+                "valid": True,
+                "checked_blocks": 0,
+                "total_blocks": 0,
+                "tampered_seq": None,
+                "reason": "Audit ledger is empty (0 blocks to verify).",
+            }
+        prev = chain[0].get("prev_hash", "0" * 64)
+        for idx, entry in enumerate(chain):
+            seq = entry.get("seq", idx + 1)
+            if entry.get("prev_hash") != prev:
+                return {
+                    "valid": False,
+                    "checked_blocks": idx + 1,
+                    "total_blocks": len(chain),
+                    "tampered_seq": seq,
+                    "expected_sha256": prev,
+                    "found_sha256": entry.get("prev_hash", ""),
+                    "reason": f"Broken prev_hash link at block #{seq}",
+                }
+            canonical = f"{prev}|{entry.get('timestamp', '')}|{entry.get('event_type', '')}|{json.dumps(entry.get('metadata', {}), sort_keys=True)}"
+            expected = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+            if entry.get("sha256") != expected:
+                return {
+                    "valid": False,
+                    "checked_blocks": idx + 1,
+                    "total_blocks": len(chain),
+                    "tampered_seq": seq,
+                    "expected_sha256": expected,
+                    "found_sha256": entry.get("sha256", ""),
+                    "reason": f"Cryptographic hash mismatch at block #{seq}",
+                }
+            prev = expected
+        return {
+            "valid": True,
+            "checked_blocks": len(chain),
+            "total_blocks": len(chain),
+            "tampered_seq": None,
+            "reason": f"All {len(chain)} SHA-256 hash links mathematically verified",
+        }
+
     def verify_chain(self) -> bool:
         """Verifies cryptographic integrity of every SHA-256 link in the in-memory audit chain."""
-        if not self.audit_chain:
-            return True
-        prev = self.audit_chain[0]["prev_hash"]
-        for entry in self.audit_chain:
-            if entry["prev_hash"] != prev:
-                return False
-            canonical = f"{prev}|{entry['timestamp']}|{entry['event_type']}|{json.dumps(entry['metadata'], sort_keys=True)}"
-            expected = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
-            if entry["sha256"] != expected:
-                return False
-            prev = expected
-        return True
+        return bool(self.verify_external_chain(self.audit_chain)["valid"])
 
     def record_wiretap(self, channel: str, sanitized_payload: str, metadata: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """Stores the exact sanitized outbound payload/metadata proving zero raw data left localhost."""
@@ -163,7 +197,8 @@ class TelemetryBroadcaster:
 </body>
 </html>"""
 
-    async def record_event(self, event_type: str, details: Dict[str, Any], latency_ms: float):
+    def record_event_sync(self, event_type: str, details: Dict[str, Any], latency_ms: float) -> Dict[str, Any]:
+        """Thread-safe synchronous event & audit-chain recorder (for background desktop watchers)."""
         self.metrics["total_requests"] += 1
         self.metrics["total_processing_time_ms"] += latency_ms
         self.metrics["average_latency_ms"] = round(
@@ -199,6 +234,10 @@ class TelemetryBroadcaster:
         self.recent_events.append(event_payload)
         if len(self.recent_events) > 50:
             self.recent_events.pop(0)
+        return event_payload
+
+    async def record_event(self, event_type: str, details: Dict[str, Any], latency_ms: float):
+        event_payload = self.record_event_sync(event_type, details, latency_ms)
 
         message = json.dumps(event_payload)
         disconnected = []

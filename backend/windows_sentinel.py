@@ -22,7 +22,7 @@ from PIL import Image, ImageGrab
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from clipboard_guard import _read_clipboard_text, _write_clipboard_text
+from clipboard_guard import _read_clipboard_text, _write_clipboard_text, clipboard_guard
 from core.detector import detect_all_threats
 from core.injection_shield import analyze_prompt_injection
 from core.telemetry import telemetry_hub
@@ -61,6 +61,7 @@ ACTIVE_MASK_MODE: str = "token"
 def set_active_mask_mode(mode: str) -> None:
     global ACTIVE_MASK_MODE
     ACTIVE_MASK_MODE = "synthetic" if str(mode).strip().lower() == "synthetic" else "token"
+    clipboard_guard.mask_mode = ACTIVE_MASK_MODE
 
 TARGET_APP_HINTS: Dict[str, str] = {
     "chatgpt": "ChatGPT Desktop",

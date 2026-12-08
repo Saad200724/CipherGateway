@@ -60,9 +60,9 @@ PATTERNS = [
     {
         "category": "FINANCIAL_CARD",
         "description": "Credit / Debit Card Number",
-        "regex": re.compile(r"\b(?:\d{4}[-\s]?){3}\d{4}\b|\b\d{15,16}\b"),
+        "regex": re.compile(r"\b(?:\d{4}[-\s.]{1,3}){3}\d{4}\b|\b(?:\d{4}[-\s]?){3}\d{4}\b|\b\d{15,16}\b"),
         "confidence": 0.99,
-        "validator": lambda match_text: verify_luhn(match_text) or re.sub(r'\D', '', match_text).startswith(('4', '5', '3', '6'))
+        "validator": lambda match_text: verify_luhn(match_text) if "." in match_text else (verify_luhn(match_text) or re.sub(r'\D', '', match_text).startswith(('4', '5', '3', '6')))
     },
     {
         "category": "PII_BD_NID",
@@ -74,7 +74,7 @@ PATTERNS = [
     {
         "category": "PII_BD_PHONE",
         "description": "Bangladeshi Mobile Number (+8801 / 01)",
-        "regex": re.compile(r"\b(?:\+?88)?01[3-9]\d{8}\b"),
+        "regex": re.compile(r"(?<!\d)((?:\+?88[-\s]?)?01[3-9](?:[-\s]?\d){8})(?!\d)"),
         "confidence": 0.98,
         "validator": lambda match_text: validate_bd_phone(match_text)
     },

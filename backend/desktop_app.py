@@ -10,6 +10,7 @@ Includes:
 
 import asyncio
 import io
+import json
 import os
 import sys
 import threading
@@ -40,6 +41,7 @@ from core.proxy import InterceptRequest, intercept_inspect
 from core.telemetry import telemetry_hub
 from core.vault import vault_instance
 from engine_vision import process_image_in_memory
+from core.office_sanitizer import generate_sample_confidential_docx, sanitize_office_bytes
 from core.pdf_sanitizer import generate_sample_confidential_pdf, sanitize_pdf_in_memory
 from main import (
     _generate_sample_card_bytes,
@@ -238,6 +240,7 @@ class CipherDesktopApp(ctk.CTk):
         self.redacted_img_bytes: Optional[bytes] = None
         self.redacted_pdf_bytes: Optional[bytes] = None
         self.sanitized_file_text: Optional[str] = None
+        self.sanitized_office_bytes: Optional[bytes] = None
         self.last_img_filename: str = "cipher_safe_redacted.png"
         self.last_text_filename: str = "safe_sanitized.txt"
         self.last_pdf_filename: str = "cipher_redacted.pdf"
@@ -665,7 +668,7 @@ class CipherDesktopApp(ctk.CTk):
             ("Open & Redact Image", self._pick_image_file),
             ("Redact Clipboard Img", self._redact_clipboard_img_ui),
             ("Open & Redact PDF", self._pick_pdf_file),
-            ("Sanitize .env / Code File", self._pick_text_file),
+            ("Sanitize .env / DOCX / XLSX", self._pick_text_file),
         ]:
             ctk.CTkButton(
                 btns,
@@ -687,6 +690,7 @@ class CipherDesktopApp(ctk.CTk):
             ("Test Smart-NID+QR", self._test_sample_qr_nid),
             ("Test .env", self._test_sample_env),
             ("Test PDF", self._test_sample_pdf),
+            ("Test DOCX", self._test_sample_docx),
         ]:
             ctk.CTkButton(
                 btns2,
@@ -810,6 +814,14 @@ class CipherDesktopApp(ctk.CTk):
         ctk.CTkButton(
             act, text="Refresh Wiretap", height=36, fg_color=SURFACE_ALT, hover_color="#1D2E3E", text_color=TEXT_MAIN, font=("Segoe UI", 12),
             command=self._refresh_wiretap_view,
+        ).pack(side="left", padx=(0, 8))
+        ctk.CTkButton(
+            act, text="Verify SHA-256 Chain", height=36, fg_color="#102A24", hover_color="#163C33", text_color=EMERALD_BRIGHT, font=("Segoe UI", 12, "bold"),
+            command=self._verify_audit_chain_ui,
+        ).pack(side="left", padx=(0, 8))
+        ctk.CTkButton(
+            act, text="1-Byte Tamper Test", height=36, fg_color=DANGER_BG, hover_color="#4C1D24", text_color="#FDA4AF", font=("Segoe UI", 12, "bold"),
+            command=self._simulate_tamper_test_ui,
         ).pack(side="left")
 
         feed_card = ctk.CTkFrame(root, fg_color=SURFACE, border_width=1, border_color=BORDER, corner_radius=18)
@@ -1038,6 +1050,34 @@ class CipherDesktopApp(ctk.CTk):
     def _test_sample_pdf(self):
         self._inspect_pdf_bytes(generate_sample_confidential_pdf(), "sample_kyc_dossier.pdf")
 
+    def _test_sample_docx(self):
+        self._inspect_office_bytes(generate_sample_confidential_docx(), "sample_kyc_contract.docx")
+
+    def _inspect_office_bytes(self, raw_bytes: bytes, filename: str):
+        mask_mode = "synthetic" if self.sw_ghost_twin.get() == 1 else "token"
+        res = sanitize_office_bytes(raw_bytes, filename, mask_mode=mask_mode)
+        if res["status"] == "BLOCKED":
+            self.lbl_vision_status.configure(text=f"QUARANTINED: {filename}", text_color=DANGER)
+            self.txt_vision_log.delete("1.0", "end")
+            self.txt_vision_log.insert("1.0", f"Indirect Prompt Injection detected:\n{res.get('reasons', [])}")
+            return
+        self.sanitized_office_bytes = res["sanitized_bytes"]
+        self.sanitized_file_text = res["preview_text"]
+        self.last_text_filename = res["filename"]
+        telemetry_hub.record_wiretap(f"DESKTOP_OFFICE ({filename})", res["preview_text"], {"mask_count": res["masking_count"]})
+        telemetry_hub.record_event_sync(
+            "FILE_DLP_SANITIZED" if res["masking_count"] > 0 else "FILE_SCANNED_CLEAN",
+            {"filename": filename, "mask_count": res["masking_count"], "tokens": list(res["token_map"].keys())},
+            res["latency_ms"],
+        )
+        self.lbl_vision_status.configure(
+            text=f"OFFICE SANITIZED ({res['masking_count']} secrets in {filename}) · {res['latency_ms']} ms (Click 'Save Clean File')",
+            text_color=EMERALD_BRIGHT,
+        )
+        self.txt_vision_log.delete("1.0", "end")
+        self.txt_vision_log.insert("1.0", res["preview_text"][:3000])
+        self._refresh_kpis_now()
+
     def _pick_pdf_file(self):
         path = filedialog.askopenfilename(filetypes=[("PDF Documents", "*.pdf")])
         if not path:
@@ -1124,9 +1164,14 @@ class CipherDesktopApp(ctk.CTk):
             self._inspect_vision_bytes(f.read(), os.path.basename(path))
 
     def _pick_text_file(self):
-        path = filedialog.askopenfilename(filetypes=[("Config/Text/Code", "*.env;*.csv;*.log;*.txt;*.json;*.py;*.js;*.yaml;*.yml;*.sql;*.*")])
+        path = filedialog.askopenfilename(filetypes=[("Docs / Config / Code", "*.docx;*.xlsx;*.env;*.csv;*.log;*.txt;*.json;*.py;*.js;*.yaml;*.yml;*.sql;*.*")])
         if not path:
             return
+        if path.lower().endswith((".docx", ".xlsx")):
+            with open(path, "rb") as f:
+                self._inspect_office_bytes(f.read(), os.path.basename(path))
+            return
+        self.sanitized_office_bytes = None
         with open(path, "r", encoding="utf-8", errors="replace") as f:
             raw = f.read()
         inj = analyze_prompt_injection(raw)
@@ -1165,8 +1210,21 @@ class CipherDesktopApp(ctk.CTk):
         messagebox.showinfo("CipherGateway Image", f"Clean EXIF-stripped PNG saved:\n{path}")
 
     def _save_sanitized_text_file(self):
+        if self.sanitized_office_bytes is not None:
+            ext = os.path.splitext(self.last_text_filename)[1] or ".docx"
+            path = filedialog.asksaveasfilename(
+                defaultextension=ext,
+                initialfile=self.last_text_filename,
+                filetypes=[("Office / All Files", f"*{ext};*.*")],
+            )
+            if not path:
+                return
+            with open(path, "wb") as f:
+                f.write(self.sanitized_office_bytes)
+            messagebox.showinfo("CipherGateway Office", f"Sanitized document saved cleanly:\n{path}")
+            return
         if self.sanitized_file_text is None:
-            messagebox.showinfo("CipherGateway", "Sanitize a .env / .csv / .json / code file first.")
+            messagebox.showinfo("CipherGateway", "Sanitize a .env / .docx / .xlsx / code file first.")
             return
         path = filedialog.asksaveasfilename(
             initialfile=self.last_text_filename,
@@ -1243,8 +1301,38 @@ class CipherDesktopApp(ctk.CTk):
             return
         content = telemetry_hub.export_audit_report(fmt=fmt)
         with open(path, "w", encoding="utf-8") as f:
-            f.write(content)
+            if isinstance(content, dict):
+                json.dump(content, f, indent=2, ensure_ascii=False)
+            else:
+                f.write(content)
         messagebox.showinfo("CipherGateway Audit", f"SHA-256 Audit Report saved:\n{path}")
+
+    def _verify_audit_chain_ui(self):
+        if not telemetry_hub.audit_chain:
+            telemetry_hub.record_event_sync("AUDIT_BASELINE_SEED", {"status": "INITIALIZED", "channel": "DESKTOP"}, 0.1)
+        res = telemetry_hub.verify_external_chain(telemetry_hub.audit_chain)
+        self.lbl_audit_chain.configure(
+            text=f"SHA-256 Chain: {'VERIFIED' if res['valid'] else 'BROKEN'} ({res['checked_blocks']} blocks) · 0 Bytes on Disk",
+            text_color=EMERALD_BRIGHT if res["valid"] else DANGER,
+        )
+        self.txt_wiretap.delete("1.0", "end")
+        self.txt_wiretap.insert("1.0", f"[CRYPTOGRAPHIC VERIFICATION PASSED]\n{json.dumps(res, indent=2)}")
+
+    def _simulate_tamper_test_ui(self):
+        import copy
+        if not telemetry_hub.audit_chain:
+            telemetry_hub.record_event_sync("AUDIT_BASELINE_SEED", {"status": "INITIALIZED", "channel": "DESKTOP"}, 0.1)
+        tampered = copy.deepcopy(telemetry_hub.audit_chain)
+        tampered[0]["metadata"]["mask_count"] = 999999
+        res = telemetry_hub.verify_external_chain(tampered)
+        self.txt_wiretap.delete("1.0", "end")
+        self.txt_wiretap.insert(
+            "1.0",
+            "[1-BYTE TAMPER PROOF SIMULATION]\n"
+            "Mutated block #1 metadata (mask_count -> 999999) in temporary clone (real ledger untouched):\n\n"
+            + json.dumps(res, indent=2),
+        )
+        messagebox.showwarning("Tamper Proof Triggered", f"Cryptographic check caught mutation:\n{res['reason']}")
 
     def _run_full_benchmark(self):
         self.txt_bench_out.delete("1.0", "end")

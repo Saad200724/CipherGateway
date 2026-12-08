@@ -104,6 +104,33 @@ class EphemeralVault:
         for sid in expired:
             del self._vault[sid]
 
+    def is_active_token(self, candidate: str) -> bool:
+        """Returns True if candidate is a {{CIPHER_*}} token or an active Ghost Synthetic Twin in RAM."""
+        if not candidate:
+            return False
+        if candidate.startswith("{{CIPHER_") and candidate.endswith("}}"):
+            return True
+        self.cleanup_expired()
+        return any(candidate in s.get("token_to_real", {}) for s in self._vault.values())
+
+    def active_tokens_spans(self, text: str) -> List[Tuple[int, int]]:
+        """Finds all character spans [start, end) in text belonging to active tokens or Ghost Twins."""
+        if not text:
+            return []
+        self.cleanup_expired()
+        spans: List[Tuple[int, int]] = [(m.start(), m.end()) for m in re.finditer(r"\{\{CIPHER_[A-Z0-9_]+\}\}", text)]
+        seen_tokens = set()
+        for s in self._vault.values():
+            for tok in s.get("token_to_real", {}).keys():
+                if tok and tok not in seen_tokens and not tok.startswith("{{CIPHER_"):
+                    seen_tokens.add(tok)
+        for tok in sorted(seen_tokens, key=len, reverse=True):
+            idx = text.find(tok)
+            while idx != -1:
+                spans.append((idx, idx + len(tok)))
+                idx = text.find(tok, idx + len(tok))
+        return spans
+
     def mask_text(
         self,
         text: str,
@@ -122,16 +149,17 @@ class EphemeralVault:
             
         session_data = self._vault[session_id]
         use_synthetic = (mode or "token").strip().lower() == "synthetic"
+        protected_spans = self.active_tokens_spans(text)
         
         # Normalize start and end positions for all entities before sorting
         valid_entities = []
         for e in entities:
             val = e.get("value", "")
-            if not val:
+            if not val or self.is_active_token(val):
                 continue
             start = e.get("start", text.find(val))
             end = e.get("end", start + len(val) if start != -1 else -1)
-            if start != -1:
+            if start != -1 and not any(start < pe and end > ps for ps, pe in protected_spans):
                 e_copy = dict(e)
                 e_copy["start"] = start
                 e_copy["end"] = end

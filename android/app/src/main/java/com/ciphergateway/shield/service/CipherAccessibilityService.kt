@@ -94,7 +94,12 @@ class CipherAccessibilityService : AccessibilityService() {
             lastTextLen = joined.length
 
             pendingScanRunnable?.let { mainHandler.removeCallbacks(it) }
-            val delayMs = if (delta >= 8) 0L else 450L
+            val trailingMidDigits = Regex("[0-9\\u09E6-\\u09EF]{10,16}$").containsMatchIn(joined)
+            val delayMs = when {
+                delta >= 8 -> 0L
+                trailingMidDigits -> 1300L
+                else -> 450L
+            }
             val runnable = Runnable {
                 inspectFocusedInput(pkg)
             }
@@ -161,10 +166,12 @@ class CipherAccessibilityService : AccessibilityService() {
         }
 
         val threats = CipherDetector.detectAllThreats(rawText)
+            .filter { !VaultManager.instance.isActiveToken(it.value) }
         if (threats.isEmpty()) return 0
 
         val sid = VaultManager.instance.createSession()
-        val (sanitized, applied) = VaultManager.instance.maskText(rawText, threats, sid)
+        val synthetic = prefs.ghostTwinMode
+        val (sanitized, applied) = VaultManager.instance.maskText(rawText, threats, sid, syntheticMode = synthetic)
         val dtMs = (System.nanoTime() - t0) / 1_000_000.0
         if (applied.isNotEmpty() && sanitized != rawText) {
             setNodeTextAndCursorEnd(node, sanitized)
@@ -196,7 +203,7 @@ class CipherAccessibilityService : AccessibilityService() {
         val tokenSnippets = LinkedHashSet<String>()
         collectTokenTextDfs(root, tokenSnippets)
         if (tokenSnippets.isEmpty()) {
-            return "No {{CIPHER_*}} tokens visible on the current screen." to 0
+            return "No active tokens or Ghost Twins visible on the current screen." to 0
         }
         var totalRestored = 0
         val lines = mutableListOf<String>()

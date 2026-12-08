@@ -124,8 +124,14 @@ class EphemeralVault(private val defaultTtlSeconds: Long = 600L) {
         val sessionData = vault.getOrPut(sessionId) { VaultSession() }
         latestSessionId = sessionId
 
-        val valid = entities.filter { it.value.isNotEmpty() && it.start >= 0 && it.end > it.start }
-            .sortedWith(compareBy<DetectedThreat>({ it.start }, { -it.end }))
+        val protectedSpans = activeTokenSpans(text)
+        val valid = entities.filter { e ->
+            e.value.isNotEmpty() &&
+                e.start >= 0 &&
+                e.end > e.start &&
+                !isActiveToken(e.value) &&
+                protectedSpans.none { (ps, pe) -> e.start < pe && e.end > ps }
+        }.sortedWith(compareBy<DetectedThreat>({ it.start }, { -it.end }))
 
         val nonOverlapping = mutableListOf<DetectedThreat>()
         var lastEnd = -1
@@ -210,6 +216,38 @@ class EphemeralVault(private val defaultTtlSeconds: Long = 600L) {
             }
         }
         return out to restoredCount
+    }
+
+    private val cipherTokRe = Regex("\\{\\{CIPHER_[A-Z0-9_]+\\}\\}")
+
+    @Synchronized
+    fun isActiveToken(candidate: String): Boolean {
+        if (candidate.isEmpty()) return false
+        if (candidate.startsWith("{{CIPHER_") && candidate.endsWith("}}")) return true
+        cleanupExpired()
+        return vault.values.any { session -> session.tokenToReal.containsKey(candidate) }
+    }
+
+    private fun activeTokenSpans(text: String): List<Pair<Int, Int>> {
+        if (text.isEmpty()) return emptyList()
+        val spans = mutableListOf<Pair<Int, Int>>()
+        for (m in cipherTokRe.findAll(text)) {
+            spans.add(m.range.first to (m.range.last + 1))
+        }
+        val tokens = linkedSetOf<String>()
+        for (session in vault.values) {
+            for (tok in session.tokenToReal.keys) {
+                if (tok.isNotEmpty() && !tok.startsWith("{{CIPHER_")) tokens.add(tok)
+            }
+        }
+        for (tok in tokens.sortedByDescending { it.length }) {
+            var idx = text.indexOf(tok)
+            while (idx != -1) {
+                spans.add(idx to (idx + tok.length))
+                idx = text.indexOf(tok, idx + tok.length)
+            }
+        }
+        return spans
     }
 
     @Synchronized

@@ -246,6 +246,8 @@
             <i data-lucide="file-check-2" class="w-3.5 h-3.5 text-pine-700"></i>
             <span>Export SHA-256 Audit</span>
           </button>
+          <button onclick="verifyAuditChainWeb(false)" class="px-3.5 py-2.5 rounded-2xl bg-white border border-emerald-300 hover:bg-emerald-50 text-emerald-800 text-xs font-bold transition shadow-sm">Verify Chain</button>
+          <button onclick="verifyAuditChainWeb(true)" class="px-3.5 py-2.5 rounded-2xl bg-rose-50 border border-rose-200 hover:bg-rose-100 text-rose-700 text-xs font-bold transition shadow-sm">Tamper Proof Test</button>
           <button onclick="loadScenario('card_luhn')" class="px-4 py-2.5 rounded-2xl bg-white border border-slate-200 hover:border-slate-300 text-slate-700 text-xs font-bold transition shadow-sm flex items-center gap-2">
             <i data-lucide="credit-card" class="w-3.5 h-3.5 text-slate-400"></i>
             <span>Test Luhn Card</span>
@@ -766,13 +768,20 @@
               </label>
               <input id="pdfUploadInput" type="file" accept="application/pdf,.pdf" class="hidden" onchange="handlePdfFileSelect(event)">
 
+              <label for="officeUploadInput" class="cursor-pointer px-4 py-2.5 rounded-2xl bg-pine-100 hover:bg-pine-200/70 border border-pine-300 text-pine-900 text-xs font-extrabold transition shadow-sm flex items-center gap-2">
+                <i data-lucide="file-spreadsheet" class="w-4 h-4 text-pine-900"></i>
+                <span>Upload DOCX / XLSX</span>
+              </label>
+              <input id="officeUploadInput" type="file" accept=".docx,.xlsx" class="hidden" onchange="handleOfficeFileSelect(event)">
+
               <button onclick="downloadSafeVisionOutput()" class="px-3.5 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold transition flex items-center gap-1.5">
                 <i data-lucide="download" class="w-4 h-4"></i>
-                <span>Download Safe PNG / PDF</span>
+                <span>Download Safe File / PDF / PNG</span>
               </button>
 
               <button id="sampleCardBtn" onclick="testSampleCreditCard()" class="px-3 py-2 rounded-2xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-bold transition">Test Card</button>
               <button onclick="testSampleQrNid()" class="px-3 py-2 rounded-2xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-bold transition">Test Smart NID+QR+GPS</button>
+              <button onclick="testSampleDocx()" class="px-3 py-2 rounded-2xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-bold transition">Test Sample DOCX</button>
               <button id="sampleScreenshotBtn" onclick="testSampleScreenshot()" class="px-3 py-2 rounded-2xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-bold transition">Test .env Shot</button>
             </div>
 
@@ -1307,6 +1316,7 @@
         return;
       }
       lastRedactedPdfBase64 = data.redacted_pdf_base64 || "";
+      lastSanitizedOfficeBase64 = "";
       lastRedactedPngBase64 = data.preview_png_base64 || "";
       lastRedactedArtifactName = `safe_${file.name}`;
       latencyBadge.innerText = `${Number(data.latency_ms || 0).toFixed(2)} ms`;
@@ -1316,11 +1326,86 @@
       if (lastRedactedPngBase64) {
         redBox.innerHTML = `<img src="data:image/png;base64,${lastRedactedPngBase64}" class="max-h-[210px] w-auto rounded-lg object-contain">`;
       }
-      logBox.innerHTML = `<strong>PDF REDACTED:</strong> ${(data.detected_threats || []).map(t => `[${t.category}]`).join(" · ") || "Clean"} — click Download Safe PNG / PDF!`;
+      logBox.innerHTML = `<strong>PDF REDACTED:</strong> ${(data.detected_threats || []).map(t => `[${t.category}]`).join(" · ") || "Clean"} — click Download Safe File / PDF / PNG!`;
       refreshWiretap();
     }
 
+    let lastSanitizedOfficeBase64 = "";
+
+    async function handleOfficeFileSelect(event) {
+      const file = event.target.files?.[0];
+      event.target.value = "";
+      if (!file) return;
+      await inspectOfficeFileOrBlob(file, file.name);
+    }
+
+    async function testSampleDocx() {
+      const res = await fetch("/api/gateway/sample-docx");
+      if (!res.ok) return;
+      const blob = await res.blob();
+      await inspectOfficeFileOrBlob(blob, "sample_kyc_contract.docx");
+    }
+
+    async function inspectOfficeFileOrBlob(blob, filename) {
+      const statusBadge = document.getElementById("visionStatusBadge");
+      const latencyBadge = document.getElementById("visionLatencyBadge");
+      const redactedCountEl = document.getElementById("visionRedactedCount");
+      const origBox = document.getElementById("visionOriginalBox");
+      const redBox = document.getElementById("visionRedactedBox");
+      const logBox = document.getElementById("visionThreatsLog");
+      statusBadge.innerText = "SANITIZING OFFICE DOC...";
+      const maskMode = document.getElementById("maskModeSelect")?.value || "token";
+      const fd = new FormData();
+      fd.append("file", blob, filename);
+      const res = await fetch(`/api/gateway/process-office?mask_mode=${encodeURIComponent(maskMode)}`, { method: "POST", body: fd });
+      const data = await res.json();
+      if (!res.ok) {
+        statusBadge.innerText = "OFFICE DOC BLOCKED";
+        logBox.textContent = JSON.stringify(data.detail || data);
+        return;
+      }
+      lastRedactedPdfBase64 = "";
+      lastRedactedPngBase64 = "";
+      lastSanitizedOfficeBase64 = data.sanitized_base64 || "";
+      lastRedactedArtifactName = data.filename || `safe_${filename}`;
+      latencyBadge.innerText = `${Number(data.latency_ms || 0).toFixed(2)} ms`;
+      redactedCountEl.innerText = `${data.masking_count} Masked`;
+      statusBadge.innerText = `DOC SANITIZED (${data.masking_count})`;
+      origBox.innerHTML = `<div class="p-4 text-xs font-mono text-slate-600">Office Doc: ${escapeHtml(filename)}</div>`;
+      redBox.innerHTML = `<pre class="p-3 text-[11px] font-mono text-pine-900 whitespace-pre-wrap max-h-[210px] overflow-auto">${escapeHtml(data.preview_text || "")}</pre>`;
+      logBox.innerHTML = `<strong>OFFICE DOC SANITIZED:</strong> ${(data.detected_threats || []).map(t => `[${t.category}]`).join(" · ") || "Clean"} — click Download Safe File / PDF / PNG!`;
+      refreshWiretap();
+    }
+
+    async function verifyAuditChainWeb(simulateTamper = false) {
+      try {
+        const res = await fetch("/api/gateway/audit-verify", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ simulate_tamper: simulateTamper })
+        });
+        const data = await res.json();
+        alert(
+          simulateTamper
+            ? `TAMPER PROOF RESULT (1-Byte Mutation Test):\nValid: ${data.valid}\nDetected Block: #${data.tampered_seq}\nReason: ${data.reason}`
+            : `SHA-256 AUDIT CHAIN VERIFIED:\nValid: ${data.valid}\nChecked Blocks: ${data.checked_blocks}\n${data.reason}`
+        );
+      } catch (err) {
+        alert("Audit verification error: " + err.message);
+      }
+    }
+
     function downloadSafeVisionOutput() {
+      if (lastSanitizedOfficeBase64) {
+        const bin = atob(lastSanitizedOfficeBase64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(new Blob([bytes], { type: "application/octet-stream" }));
+        a.download = lastRedactedArtifactName || "safe_document.docx";
+        a.click();
+        return;
+      }
       if (lastRedactedPdfBase64) {
         const bin = atob(lastRedactedPdfBase64);
         const bytes = new Uint8Array(bin.length);

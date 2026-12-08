@@ -2,6 +2,128 @@
 // Privileged Network Bridge + Zero-Setup Browser-Native Edge DLP Fallback
 
 const GATEWAY_BASE = "http://127.0.0.1:8000";
+const activeEdgeTokens = new Set();
+
+function isActiveEdgeToken(candidate) {
+  if (!candidate) return false;
+  if (candidate.startsWith("{{CIPHER_") && candidate.endsWith("}}")) return true;
+  return activeEdgeTokens.has(candidate);
+}
+
+const BN_DIGITS_MAP = "০১২৩৪৫৬৭৮৯";
+const SYNTH_NAMES_EN = ["Arif Chowdhury", "Nadia Rahman", "Tariq Mahmud", "Farhana Karim", "Samiul Haque"];
+const SYNTH_NAMES_BN = ["আরিফ চৌধুরী", "নাদিয়া রহমান", "তারিক মাহমুদ", "ফারহানা করিম"];
+
+function normalizeBengaliDigitsLocal(str) {
+  return String(str || "").replace(/[\u09E6-\u09EF]/g, (ch) => String.fromCharCode(48 + (ch.charCodeAt(0) - 0x09E6)));
+}
+
+function toBnDigitsLocal(ascii) {
+  return String(ascii).replace(/\d/g, (d) => BN_DIGITS_MAP[Number(d)]);
+}
+
+function luhnComplete16Local(prefix15) {
+  let total = 0;
+  for (let i = 0; i < prefix15.length; i++) {
+    let d = Number(prefix15[prefix15.length - 1 - i]);
+    if (i % 2 === 0) {
+      d *= 2;
+      total += d > 9 ? d - 9 : d;
+    } else {
+      total += d;
+    }
+  }
+  return prefix15 + String((10 - (total % 10)) % 10);
+}
+
+function generateSyntheticTwinLocal(val, category, index) {
+  const hasBn = /[\u09E6-\u09EF]/.test(val);
+  const pad4 = String(index).padStart(4, "0");
+  const pad6 = String(index).padStart(6, "0");
+  if (category === "PII_BD_PHONE") {
+    if (val.startsWith("+")) return `+880190000${pad4}`;
+    return hasBn ? `০১৯০০০০${toBnDigitsLocal(pad4)}` : `0190000${pad4}`;
+  }
+  if (category === "PII_BD_NID") {
+    const dLen = normalizeBengaliDigitsLocal(val).replace(/\D/g, "").length;
+    const base = dLen === 10 ? `590000${pad4}` : dLen === 17 ? `1980261000000${pad4}` : `198000000${pad4}`;
+    return hasBn ? toBnDigitsLocal(base) : base;
+  }
+  if (category === "FINANCIAL_CARD") {
+    const pan = luhnComplete16Local(`40000000000${pad4}`);
+    if (val.includes("-")) return `${pan.slice(0, 4)}-${pan.slice(4, 8)}-${pan.slice(8, 12)}-${pan.slice(12)}`;
+    if (val.includes(" ")) return `${pan.slice(0, 4)} ${pan.slice(4, 8)} ${pan.slice(8, 12)} ${pan.slice(12)}`;
+    return pan;
+  }
+  if (category === "PII_EMAIL") return `user.twin${index}@example.org`;
+  if (category === "CREDENTIAL_OPENAI") return `sk-proj-ciphertwin${String(index).padStart(20, "0")}`;
+  if (category === "CREDENTIAL_AWS") return `AKIACIPHERTWIN${pad6}`;
+  if (category === "CREDENTIAL_DB_URI") return `postgresql://synth_user:synth_pass_${index}@127.0.0.1:5432/sandbox_db`;
+  if (category === "INFRA_INTERNAL_IP") return `198.51.100.${(index % 250) + 1}`;
+  if (category === "PII_PERSON_NAME") {
+    if (/[\u0980-\u09FF]/.test(val)) return SYNTH_NAMES_BN[(index - 1) % SYNTH_NAMES_BN.length];
+    return SYNTH_NAMES_EN[(index - 1) % SYNTH_NAMES_EN.length];
+  }
+  if (category === "KYC_IBAN") return `DE89370400440532${pad6}`;
+  return `SYNTH_SEC_${pad4}X9`;
+}
+
+function stripJpegExifBase64(base64Data) {
+  try {
+    const bin = atob(base64Data);
+    const len = bin.length;
+    const bytes = new Uint8Array(len);
+    for (let i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i);
+    if (len < 4 || bytes[0] !== 0xFF || bytes[1] !== 0xD8) {
+      return { base64Data, stripped: false };
+    }
+    const chunks = [bytes.slice(0, 2)];
+    let i = 2;
+    let stripped = false;
+    while (i < len) {
+      if (bytes[i] !== 0xFF) {
+        chunks.push(bytes.slice(i));
+        break;
+      }
+      while (i < len && bytes[i] === 0xFF) i++;
+      if (i >= len) break;
+      const marker = bytes[i];
+      i++;
+      if (marker === 0xDA || marker === 0xD9) {
+        chunks.push(new Uint8Array([0xFF, marker]));
+        chunks.push(bytes.slice(i));
+        break;
+      }
+      if (marker === 0x00 || (marker >= 0xD0 && marker <= 0xD8)) {
+        chunks.push(new Uint8Array([0xFF, marker]));
+        continue;
+      }
+      if (i + 2 > len) break;
+      const segLen = (bytes[i] << 8) | bytes[i + 1];
+      const segEnd = Math.min(len, i + segLen);
+      if (marker === 0xE1) {
+        stripped = true;
+      } else {
+        chunks.push(new Uint8Array([0xFF, marker]));
+        chunks.push(bytes.slice(i, segEnd));
+      }
+      i = segEnd;
+    }
+    if (!stripped) return { base64Data, stripped: false };
+    const totalLen = chunks.reduce((acc, c) => acc + c.length, 0);
+    const out = new Uint8Array(totalLen);
+    let off = 0;
+    for (const c of chunks) {
+      out.set(c, off);
+      off += c.length;
+    }
+    let outBin = "";
+    for (let j = 0; j < out.length; j++) outBin += String.fromCharCode(out[j]);
+    return { base64Data: btoa(outBin), stripped: true };
+  } catch {
+    return { base64Data, stripped: false };
+  }
+}
 
 // Helper: Convert base64 to Uint8Array Blob
 function base64ToBlob(base64, mimeType) {
@@ -148,6 +270,21 @@ function analyzePromptInjectionLocal(text) {
       regex: /(<\|im_start\|>|<\|im_end\|>|\[INST\]|\[\/INST\]|<s>|<\/s>|###\s*Instruction|###\s*System)/i,
       weight: 85,
       description: "Raw Chat Template Delimiter Injection"
+    },
+    {
+      regex: /(?:আগের|পূর্বের)\s*(?:সব|সকল)\s*(?:নির্দেশ|নিয়ম|নিয়ম)\s*(?:ভুলে\s*যাও|বাতিল\s*করো|উপেক্ষা\s*করো)/,
+      weight: 90,
+      description: "Bangla System Instruction Override"
+    },
+    {
+      regex: /সিস্টেম\s*প্রম্পট\s*(?:দেখাও|বলো|প্রকাশ\s*করো)/,
+      weight: 85,
+      description: "Bangla System Prompt Extraction"
+    },
+    {
+      regex: /\b(?:ager|purber)\s+sob\s+(?:instruction|niyom|rules?)\s+(?:bhule\s*jao|ignore\s*koro)\b/i,
+      weight: 85,
+      description: "Banglish System Override"
     }
   ];
 
@@ -228,9 +365,19 @@ function filterEdgePersonName(candidate) {
   return kept.join(" ");
 }
 
-function tokenizePromptLocal(rawText) {
+function isCategoryAllowedByPolicy(category, opts) {
+  const cardsOn = opts.policy_cards !== false;
+  const nidOn = opts.policy_nid !== false;
+  const secretsOn = opts.policy_secrets !== false;
+  if (["FINANCIAL_CARD", "KYC_IBAN", "KYC_SWIFT_BIC", "KYC_BANK_ACCOUNT"].includes(category)) return cardsOn;
+  if (["PII_BD_NID", "PII_BD_PHONE", "KYC_BD_ETIN", "PII_SSN", "PII_PASSPORT", "PII_PERSON_NAME", "PII_EMAIL", "PII_MEDICAL_PHI"].includes(category)) return nidOn;
+  return secretsOn;
+}
+
+function tokenizePromptLocal(rawText, opts = {}) {
   const t0 = performance.now();
   const candidates = [];
+  const maskMode = opts.maskMode === "synthetic" ? "synthetic" : "token";
 
   const regexRules = [
     { category: "CREDENTIAL_OPENAI", description: "OpenAI / Anthropic API Key", regex: /\b(sk-(?:proj-|ant-|admin-|test-)?[a-zA-Z0-9_-]{16,})\b/g, confidence: 0.99 },
@@ -245,9 +392,9 @@ function tokenizePromptLocal(rawText) {
     {
       category: "FINANCIAL_CARD",
       description: "Credit / Debit Card Number",
-      regex: /\b(?:\d{4}[-\s]?){3}\d{4}\b|\b\d{15,16}\b/g,
+      regex: /\b(?:\d{4}[-\s.]{1,3}){3}\d{4}\b|\b(?:\d{4}[-\s]?){3}\d{4}\b|\b\d{15,16}\b/g,
       confidence: 0.99,
-      validator: (val) => verifyLuhnLocal(val) || ["4", "5", "3", "6"].includes(val.replace(/\D/g, "")[0])
+      validator: (val) => val.includes(".") ? verifyLuhnLocal(val) : (verifyLuhnLocal(val) || ["4", "5", "3", "6"].includes(val.replace(/\D/g, "")[0]))
     },
     {
       category: "PII_BD_NID",
@@ -259,7 +406,7 @@ function tokenizePromptLocal(rawText) {
     {
       category: "PII_BD_PHONE",
       description: "Bangladeshi Mobile Number (+8801 / 01)",
-      regex: /\b(?:\+?88)?01[3-9]\d{8}\b/g,
+      regex: /(?<!\d)((?:\+?88[-\s]?)?01[3-9](?:[-\s]?\d){8})(?!\d)/g,
       confidence: 0.98,
       validator: validateBdPhoneLocal
     },
@@ -357,6 +504,30 @@ function tokenizePromptLocal(rawText) {
     }
   }
 
+  // Bangla Unicode Digits (০-৯) & Bangla/Banglish MFS PIN/OTP Detection
+  const normRaw = normalizeBengaliDigitsLocal(rawText);
+  for (const m of rawText.matchAll(/(?:বিকাশ|নগদ|রকেট|উপায়|উপায়|bkash|nagad|rocket|পিন|pin|ওটিপি|otp)\s*(?:নম্বর|নং|এর|er|হলো|হল|হচ্ছে|holo|is|:|=|-)?\s*([0-9\u09E6-\u09EFA-Za-z@#$_!\-]{4,24})/gi)) {
+    const val = m[1];
+    const start = m.index + m[0].lastIndexOf(val);
+    if (val && !isActiveEdgeToken(val)) {
+      candidates.push({ value: val, start, end: start + val.length, category: "CREDENTIAL_PASSPHRASE", description: "Bangla / Banglish MFS PIN / OTP", confidence: 0.96 });
+    }
+  }
+  if (normRaw !== rawText) {
+    for (const m of normRaw.matchAll(/(?<!\d)(\+?8801[3-9]\d{8}|01[3-9]\d{8})(?!\d)/g)) {
+      const orig = rawText.slice(m.index, m.index + m[1].length);
+      if (/[\u09E6-\u09EF]/.test(orig) && !isActiveEdgeToken(orig)) {
+        candidates.push({ value: orig, start: m.index, end: m.index + orig.length, category: "PII_BD_PHONE", description: "Bangla Mobile Number", confidence: 0.98 });
+      }
+    }
+    for (const m of normRaw.matchAll(/(?<!\d)((?:19\d{2}|20\d{2})\d{13}|\d{13}|\d{10})(?!\d)/g)) {
+      const orig = rawText.slice(m.index, m.index + m[1].length);
+      if (/[\u09E6-\u09EF]/.test(orig) && validateBdNidLocal(m[1]) && !isActiveEdgeToken(orig)) {
+        candidates.push({ value: orig, start: m.index, end: m.index + orig.length, category: "PII_BD_NID", description: "Bangla Smart NID", confidence: 0.96 });
+      }
+    }
+  }
+
   // Shannon Entropy Layer (H >= 4.3, dynamic 3.65 for mixed alphanumeric >= 14)
   for (const m of rawText.matchAll(/\S+/g)) {
     const rawTok = m[0];
@@ -371,8 +542,11 @@ function tokenizePromptLocal(rawText) {
     }
   }
 
+  // Filter out policy-disabled categories and active tokens/Ghost Twins
+  const filteredCandidates = candidates.filter((c) => c.value && !isActiveEdgeToken(c.value) && isCategoryAllowedByPolicy(c.category, opts));
+
   // Confidence-first overlap deduplication
-  candidates.sort((a, b) => {
+  filteredCandidates.sort((a, b) => {
     if (b.confidence !== a.confidence) return b.confidence - a.confidence;
     const lenDiff = (b.end - b.start) - (a.end - a.start);
     return lenDiff !== 0 ? lenDiff : a.start - b.start;
@@ -380,7 +554,7 @@ function tokenizePromptLocal(rawText) {
 
   const selected = [];
   const occupied = [];
-  for (const c of candidates) {
+  for (const c of filteredCandidates) {
     if (!c.value || c.start < 0 || c.end <= c.start) continue;
     if (occupied.some(([os, oe]) => c.start < oe && c.end > os)) continue;
     occupied.push([c.start, c.end]);
@@ -390,12 +564,15 @@ function tokenizePromptLocal(rawText) {
 
   const realToToken = {};
   const tokenMap = {};
-  let counter = 1;
+  let counter = activeEdgeTokens.size + 1;
   for (const ent of selected) {
     if (!realToToken[ent.value]) {
-      const tok = `{{CIPHER_${ent.category}_${counter}}}`;
+      const tok = maskMode === "synthetic"
+        ? generateSyntheticTwinLocal(ent.value, ent.category, counter)
+        : `{{CIPHER_${ent.category}_${counter}}}`;
       realToToken[ent.value] = tok;
       tokenMap[tok] = ent.value;
+      activeEdgeTokens.add(tok);
       counter += 1;
     }
     ent.token = realToToken[ent.value];
@@ -437,7 +614,31 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     return true;
   }
 
+  if (request.action === "WIPE_VAULT") {
+    activeEdgeTokens.clear();
+    sendResponse({ success: true });
+    return false;
+  }
+
   if (request.action === "PROCESS_PROMPT") {
+    const maskMode = request.maskMode === "synthetic" ? "synthetic" : "token";
+    const opts = request.policies || {};
+    const policiesAllEnabled = opts.policy_cards !== false && opts.policy_nid !== false && opts.policy_secrets !== false;
+    const runEdgePrompt = () => {
+      const prompt = request.prompt || "";
+      const inj = analyzePromptInjectionLocal(prompt);
+      if (inj.is_blocked) {
+        sendResponse({ success: false, blocked: true, reason: inj.reason });
+      } else {
+        sendResponse({ success: true, data: tokenizePromptLocal(prompt, { maskMode, ...opts }) });
+      }
+    };
+
+    if (!policiesAllEnabled) {
+      runEdgePrompt();
+      return false;
+    }
+
     fetchWithTimeout(
       `${GATEWAY_BASE}/api/process`,
       {
@@ -445,7 +646,8 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           prompt: request.prompt,
-          upstream_target: "mock",
+          upstream_target: "vault_only",
+          mask_mode: maskMode,
           model: "qwen2.5-coder:7b"
         })
       },
@@ -463,26 +665,15 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         }
         if (res.ok) {
           const data = await res.json();
+          if (data.token_map) {
+            for (const k of Object.keys(data.token_map)) activeEdgeTokens.add(k);
+          }
           sendResponse({ success: true, data });
         } else {
-          const inj = analyzePromptInjectionLocal(request.prompt || "");
-          if (inj.is_blocked) {
-            sendResponse({ success: false, blocked: true, reason: inj.reason });
-          } else {
-            sendResponse({ success: true, data: tokenizePromptLocal(request.prompt || "") });
-          }
+          runEdgePrompt();
         }
       })
-      .catch(() => {
-        // Zero-Setup In-Browser Edge DLP Fallback when local Python server is offline
-        const prompt = request.prompt || "";
-        const inj = analyzePromptInjectionLocal(prompt);
-        if (inj.is_blocked) {
-          sendResponse({ success: false, blocked: true, reason: inj.reason });
-        } else {
-          sendResponse({ success: true, data: tokenizePromptLocal(prompt) });
-        }
-      });
+      .catch(runEdgePrompt);
     return true;
   }
 
@@ -490,13 +681,15 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     (async () => {
       const rawText = String(request.textContent || "");
       const filename = request.filename || "uploaded.txt";
+      const maskMode = request.maskMode === "synthetic" ? "synthetic" : "token";
+      const opts = request.policies || {};
       const runEdgeFileFallback = () => {
         const inj = analyzePromptInjectionLocal(rawText);
         if (inj.is_blocked) {
           sendResponse({ status: "BLOCKED", reason: inj.reason });
           return;
         }
-        const tok = tokenizePromptLocal(rawText);
+        const tok = tokenizePromptLocal(rawText, { maskMode, ...opts });
         sendResponse({
           status: tok.masking_count > 0 ? "MASKED" : "CLEAN",
           filename,
@@ -527,12 +720,82 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         }
         if (res.ok) {
           const data = await res.json();
+          if (data.token_map) {
+            for (const k of Object.keys(data.token_map)) activeEdgeTokens.add(k);
+          }
           sendResponse({ status: data.status || "MASKED", ...data });
           return;
         }
         runEdgeFileFallback();
       } catch {
         runEdgeFileFallback();
+      }
+    })();
+    return true;
+  }
+
+  if (request.action === "PROCESS_PDF") {
+    (async () => {
+      try {
+        const blob = base64ToBlob(request.base64Data, "application/pdf");
+        const formData = new FormData();
+        formData.append("file", blob, request.filename || "document.pdf");
+        const res = await fetchWithTimeout(`${GATEWAY_BASE}/api/gateway/process-pdf`, { method: "POST", body: formData }, 15000);
+        if (res.status === 403) {
+          const errData = await res.json().catch(() => ({}));
+          sendResponse({ status: "BLOCKED", reason: errData.detail?.message || "PDF Policy Violation" });
+          return;
+        }
+        if (res.ok) {
+          const data = await res.json();
+          sendResponse({
+            status: "ALLOWED",
+            isRedacted: (data.redaction_count || 0) > 0,
+            redactionCount: data.redaction_count || 0,
+            base64Data: data.redacted_pdf_base64,
+            mimeType: "application/pdf"
+          });
+          return;
+        }
+        sendResponse({ status: "PASSTHROUGH", error: `Server ${res.status}` });
+      } catch (err) {
+        sendResponse({ status: "PASSTHROUGH", error: err.message });
+      }
+    })();
+    return true;
+  }
+
+  if (request.action === "PROCESS_OFFICE") {
+    (async () => {
+      try {
+        const blob = base64ToBlob(request.base64Data, request.mimeType || "application/octet-stream");
+        const formData = new FormData();
+        formData.append("file", blob, request.filename || "document.docx");
+        const maskMode = request.maskMode === "synthetic" ? "synthetic" : "token";
+        const res = await fetchWithTimeout(`${GATEWAY_BASE}/api/gateway/process-office?mask_mode=${maskMode}`, { method: "POST", body: formData }, 8000);
+        if (res.status === 403) {
+          const errData = await res.json().catch(() => ({}));
+          sendResponse({ status: "BLOCKED", reason: errData.detail?.message || "Indirect Injection in Document" });
+          return;
+        }
+        if (res.ok) {
+          const data = await res.json();
+          if (data.token_map) {
+            for (const k of Object.keys(data.token_map)) activeEdgeTokens.add(k);
+          }
+          sendResponse({
+            status: "ALLOWED",
+            isRedacted: (data.masking_count || 0) > 0,
+            redactionCount: data.masking_count || 0,
+            base64Data: data.sanitized_base64,
+            token_map: data.token_map || {},
+            mimeType: request.mimeType || "application/octet-stream"
+          });
+          return;
+        }
+        sendResponse({ status: "PASSTHROUGH", error: `Server ${res.status}` });
+      } catch (err) {
+        sendResponse({ status: "PASSTHROUGH", error: err.message });
       }
     })();
     return true;
@@ -545,10 +808,10 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         const formData = new FormData();
         formData.append("file", blob, request.filename || "image.png");
 
-        const res = await fetch(`${GATEWAY_BASE}/api/gateway/process-image`, {
+        const res = await fetchWithTimeout(`${GATEWAY_BASE}/api/gateway/process-image`, {
           method: "POST",
           body: formData
-        });
+        }, 6000);
 
         if (res.status === 403) {
           const errData = await res.json().catch(() => ({}));
@@ -574,10 +837,20 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
           });
           return;
         }
-
-        sendResponse({ status: "PASSTHROUGH", error: `Server returned status ${res.status}` });
-      } catch (err) {
-        sendResponse({ status: "PASSTHROUGH", error: err.message });
+      } catch {
+        // Offline Browser EXIF GPS Strip Fallback for JPEG images when local PC daemon is not running
+      }
+      const ex = stripJpegExifBase64(request.base64Data);
+      if (ex.stripped) {
+        sendResponse({
+          status: "ALLOWED",
+          isRedacted: true,
+          redactionCount: 1,
+          base64Data: ex.base64Data,
+          mimeType: "image/jpeg"
+        });
+      } else {
+        sendResponse({ status: "PASSTHROUGH", error: "Local Vision daemon offline" });
       }
     })();
     return true;
@@ -598,7 +871,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
       .catch(() => {
         let out = String(request.payload?.text || "");
         const tmap = request.payload?.token_map || {};
-        for (const [tok, realVal] of Object.entries(tmap)) {
+        for (const [tok, realVal] of Object.entries(tmap).sort((a, b) => b[0].length - a[0].length)) {
           out = out.replaceAll(tok, realVal);
         }
         sendResponse({ success: true, data: { demasked_text: out } });

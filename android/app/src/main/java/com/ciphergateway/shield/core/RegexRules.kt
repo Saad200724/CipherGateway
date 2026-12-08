@@ -82,12 +82,16 @@ object RegexRules {
         PatternRule(
             category = "FINANCIAL_CARD",
             description = "Credit / Debit Card Number",
-            regex = Regex("\\b(?:\\d{4}[-\\s]?){3}\\d{4}\\b|\\b\\d{15,16}\\b"),
+            regex = Regex("\\b(?:\\d{4}[-\\s.]{1,3}){3}\\d{4}\\b|\\b(?:\\d{4}[-\\s]?){3}\\d{4}\\b|\\b\\d{15,16}\\b"),
             confidence = 0.99,
             validator = { valText ->
-                val digits = NON_DIGIT.replace(valText, "")
-                Validators.verifyLuhn(valText) || digits.startsWith("4") || digits.startsWith("5") ||
-                    digits.startsWith("3") || digits.startsWith("6")
+                if ('.' in valText) {
+                    Validators.verifyLuhn(valText)
+                } else {
+                    val digits = NON_DIGIT.replace(valText, "")
+                    Validators.verifyLuhn(valText) || digits.startsWith("4") || digits.startsWith("5") ||
+                        digits.startsWith("3") || digits.startsWith("6")
+                }
             }
         ),
         PatternRule(
@@ -101,7 +105,7 @@ object RegexRules {
         PatternRule(
             category = "PII_BD_PHONE",
             description = "Bangladeshi Mobile Number (+8801 / 01)",
-            regex = Regex("(?:(?<=\\s)|(?<=^)|(?<=[^A-Za-z0-9+]))(\\+?8801[3-9]\\d{8}|01[3-9]\\d{8})\\b"),
+            regex = Regex("(?<!\\d)((?:\\+?88[-\\s]?)?01[3-9](?:[-\\s]?\\d){8})(?!\\d)"),
             confidence = 0.98,
             useGroup1 = true,
             validator = { Validators.validateBdPhone(it) }

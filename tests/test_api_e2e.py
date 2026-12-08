@@ -1,7 +1,11 @@
+import base64
 import io
 import os
+import shutil
+import subprocess
 import sys
 import unittest
+import zipfile
 from pathlib import Path
 from PIL import Image, ImageDraw
 
@@ -221,9 +225,88 @@ class TestCipherGatewayE2E(unittest.TestCase):
         self.assertIn("Tesseract", content)
         self.assertIn("jsQR", content)
         self.assertIn("pdfjsLib", content)
+        self.assertIn("JSZip", content)
         self.assertNotIn("Simulate Cloud AI", content)
         self.assertNotIn("BLACK-BOX DEMO", content)
         self.assertNotIn("Simulated AI Model", content)
+
+    def test_ghost_twin_idempotency_and_spaced_obfuscation(self):
+        # 1. Spaced BD phone + dotted Visa Luhn card
+        prompt = "Transfer via 017 11-22 33 44 and card 4111.1111.1111.1111 immediately."
+        r1 = self.client.post(
+            "/api/process",
+            json={"prompt": prompt, "upstream_target": "vault_only", "mask_mode": "synthetic"},
+        )
+        self.assertEqual(r1.status_code, 200)
+        d1 = r1.json()
+        self.assertEqual(d1["masking_count"], 2)
+        san1 = d1["sanitized_prompt"]
+        self.assertNotIn("017 11-22 33 44", san1)
+        self.assertNotIn("4111.1111.1111.1111", san1)
+
+        # 2. Re-scanning already-masked Ghost Twin output must yield 0 double-masks!
+        r2 = self.client.post(
+            "/api/process",
+            json={"prompt": san1, "upstream_target": "vault_only", "mask_mode": "synthetic"},
+        )
+        self.assertEqual(r2.status_code, 200)
+        self.assertEqual(r2.json()["masking_count"], 0)
+
+        # 3. Cross-session de-mask must still restore exact originals
+        r_dm = self.client.post("/api/demask-any", json={"text": f"Done: {san1}"})
+        self.assertEqual(r_dm.status_code, 200)
+        restored = r_dm.json()["demasked_text"]
+        self.assertIn("017 11-22 33 44", restored)
+        self.assertIn("4111.1111.1111.1111", restored)
+
+    def test_office_docx_sanitization_and_tamper_audit_verify(self):
+        r_doc = self.client.get("/api/gateway/sample-docx")
+        self.assertEqual(r_doc.status_code, 200)
+        r = self.client.post(
+            "/api/gateway/process-office",
+            files={"file": ("sample_kyc_contract.docx", r_doc.content, "application/vnd.openxmlformats-officedocument.wordprocessingml.document")},
+        )
+        self.assertEqual(r.status_code, 200)
+        data = r.json()
+        self.assertEqual(data["status"], "MASKED")
+        self.assertGreaterEqual(data["masking_count"], 4)
+
+        out_zip = zipfile.ZipFile(io.BytesIO(base64.b64decode(data["sanitized_base64"])), "r")
+        doc_xml = out_zip.read("word/document.xml").decode("utf-8")
+        self.assertNotIn("1994123456789", doc_xml)
+        self.assertNotIn("sk-proj-", doc_xml)
+
+        r_ok = self.client.post("/api/gateway/audit-verify", json={"simulate_tamper": False})
+        self.assertEqual(r_ok.status_code, 200)
+        self.assertTrue(r_ok.json()["valid"])
+
+        r_bad = self.client.post("/api/gateway/audit-verify", json={"simulate_tamper": True})
+        self.assertEqual(r_bad.status_code, 200)
+        self.assertFalse(r_bad.json()["valid"])
+        self.assertEqual(r_bad.json()["tampered_seq"], 1)
+
+    def test_chrome_extension_integrity(self):
+        ext_dir = Path(__file__).resolve().parents[1] / "extension"
+        manifest = (ext_dir / "manifest.json").read_text(encoding="utf-8")
+        for site in ("claude.ai", "chat.deepseek.com", "perplexity.ai", "grok.com", "copilot.microsoft.com"):
+            self.assertIn(site, manifest)
+
+        bg = (ext_dir / "background.js").read_text(encoding="utf-8")
+        self.assertIn("\\u09E6", bg)
+        self.assertIn("generateSyntheticTwinLocal", bg)
+        self.assertIn("stripJpegExifBase64", bg)
+
+        content = (ext_dir / "content.js").read_text(encoding="utf-8")
+        # Ensure the deleted broken findSendButton snippet is permanently gone
+        fn_start = content.index("function findSendButton()")
+        fn_end = content.index("function findFileInput()")
+        self.assertNotIn("runBrowserOfflineDlp(rawText)", content[fn_start:fn_end])
+
+        node_bin = shutil.which("node")
+        if node_bin:
+            for js_name in ("background.js", "content.js", "popup.js"):
+                proc = subprocess.run([node_bin, "--check", str(ext_dir / js_name)], capture_output=True, text=True)
+                self.assertEqual(proc.returncode, 0, f"Syntax check failed for {js_name}: {proc.stderr}")
 
 
 if __name__ == "__main__":

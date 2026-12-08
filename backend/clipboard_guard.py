@@ -106,6 +106,7 @@ class ClipboardGuard:
     def __init__(self, poll_interval: float = 0.6):
         self.enabled: bool = False
         self.poll_interval = poll_interval
+        self.mask_mode: str = "token"
         self.shielded_count: int = 0
         self.last_sanitized_at: Optional[str] = None
         self._thread: Optional[threading.Thread] = None
@@ -139,15 +140,15 @@ class ClipboardGuard:
     def scan_once(self) -> int:
         """Performs a single non-blocking clipboard check & sanitization cycle."""
         cur = _read_clipboard_text()
-        if not cur or cur == self._last_seen_text or "{{CIPHER_" in cur:
+        if not cur or cur == self._last_seen_text or "{{CIPHER_" in cur or vault_instance.is_active_token(cur):
             self._last_seen_text = cur or ""
             return 0
         threats = detect_all_threats(cur)
         if not threats:
             self._last_seen_text = cur
             return 0
-        sanitized, applied = vault_instance.mask_text(cur, threats, self._session_id)
-        if applied and _write_clipboard_text(sanitized):
+        sanitized, applied = vault_instance.mask_text(cur, threats, self._session_id, mode=self.mask_mode)
+        if applied and sanitized != cur and _write_clipboard_text(sanitized):
             self._last_seen_text = sanitized
             self.shielded_count += len(applied)
             self.last_sanitized_at = time.strftime("%H:%M:%S")
@@ -155,6 +156,16 @@ class ClipboardGuard:
                 channel="DESKTOP_CLIPBOARD_GUARD",
                 sanitized_payload=sanitized,
                 metadata={"mask_count": len(applied)},
+            )
+            telemetry_hub.record_event_sync(
+                "CLIPBOARD_SHIELDED",
+                {
+                    "mask_count": len(applied),
+                    "tokens": [m["token"] for m in applied],
+                    "threats": [m["description"] for m in applied],
+                    "channel": "DESKTOP_CLIPBOARD_GUARD",
+                },
+                0.2,
             )
             return len(applied)
         return 0
