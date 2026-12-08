@@ -1203,14 +1203,14 @@
     .bench-card {
       max-width: 680px;
       margin: 0 auto;
-      background: rgba(10, 15, 18, 0.72);
-      backdrop-filter: blur(18px);
-      -webkit-backdrop-filter: blur(18px);
-      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: rgba(9, 14, 17, 0.58);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.11);
       border-radius: 26px;
       padding: 40px 36px;
       text-align: center;
-      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.48);
     }
     .seg-bar {
       display: inline-flex;
@@ -2127,23 +2127,23 @@ Prompt: "Verify গ্রাহক Rahim Uddin, Smart NID ১৯৯৪১২৩�
         visible = true;
       }
 
-      const U_STEPS = 34, V_STEPS = 16;
+      const U_STEPS = 40, V_STEPS = 18;
       function project(x, y, z) {
-        const fov = 520;
-        const scale = fov / (fov + z + 320);
-        return [w * 0.5 + x * scale, h * 0.54 + y * scale, scale];
+        const fov = 640;
+        const scale = fov / (fov + z + 260);
+        return [w * 0.5 + x * scale, h * 0.52 + y * scale, scale];
       }
 
       function draw() {
         requestAnimationFrame(draw);
         if (!visible || !w || !h) return;
-        angle += 0.0055;
+        angle += 0.006;
         ctx.clearRect(0, 0, w, h);
 
-        const R = Math.min(w * 0.25, 220);
-        const r = Math.min(w * 0.11, 96);
+        const R = Math.min(w * 0.42, 410);
+        const r = Math.min(w * 0.18, 175);
         const ca = Math.cos(angle), sa = Math.sin(angle);
-        const cb = Math.cos(angle * 0.65), sb = Math.sin(angle * 0.65);
+        const cb = Math.cos(angle * 0.7 + 0.45), sb = Math.sin(angle * 0.7 + 0.45);
 
         const pts = [];
         for (let i = 0; i <= U_STEPS; i++) {
@@ -2151,7 +2151,7 @@ Prompt: "Verify গ্রাহক Rahim Uddin, Smart NID ১৯৯৪১২৩�
           const row = [];
           for (let j = 0; j <= V_STEPS; j++) {
             const v = (j / V_STEPS) * Math.PI * 2;
-            const warp = 1 + 0.18 * Math.sin(u * 3 + angle * 2);
+            const warp = 1 + 0.24 * Math.sin(u * 3 + angle * 1.8);
             const x0 = (R + r * warp * Math.cos(v)) * Math.cos(u);
             const y0 = (R + r * warp * Math.cos(v)) * Math.sin(u);
             const z0 = r * warp * Math.sin(v);
@@ -2166,7 +2166,7 @@ Prompt: "Verify গ্রাহক Rahim Uddin, Smart NID ১৯৯৪১২৩�
           pts.push(row);
         }
 
-        ctx.lineWidth = 0.85;
+        ctx.lineWidth = 1.15;
         for (let i = 0; i < U_STEPS; i++) {
           ctx.beginPath();
           for (let j = 0; j <= V_STEPS; j++) {
@@ -2174,9 +2174,10 @@ Prompt: "Verify গ্রাহক Rahim Uddin, Smart NID ১৯৯৪১২৩�
             if (j === 0) ctx.moveTo(px, py);
             else ctx.lineTo(px, py);
           }
-          ctx.strokeStyle = i % 2 === 0 ? "rgba(16, 185, 129, 0.2)" : "rgba(56, 189, 248, 0.14)";
+          ctx.strokeStyle = i % 2 === 0 ? "rgba(52, 211, 153, 0.36)" : "rgba(56, 189, 248, 0.26)";
           ctx.stroke();
         }
+        ctx.lineWidth = 0.9;
         for (let j = 0; j < V_STEPS; j += 2) {
           ctx.beginPath();
           for (let i = 0; i <= U_STEPS; i++) {
@@ -2184,7 +2185,7 @@ Prompt: "Verify গ্রাহক Rahim Uddin, Smart NID ১৯৯৪১২৩�
             if (i === 0) ctx.moveTo(px, py);
             else ctx.lineTo(px, py);
           }
-          ctx.strokeStyle = "rgba(52, 211, 153, 0.13)";
+          ctx.strokeStyle = "rgba(16, 185, 129, 0.22)";
           ctx.stroke();
         }
       }
