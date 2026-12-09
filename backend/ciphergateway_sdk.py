@@ -34,10 +34,17 @@ def shield_prompt(prompt: str, gateway_url: str = "http://127.0.0.1:8000") -> Tu
 class CipherGatewayClient:
     """Lightweight synchronous/async client for Enterprise & Fintech AI teams."""
 
-    def __init__(self, gateway_url: str = "http://127.0.0.1:8000", upstream: str = "ollama", api_key: Optional[str] = None):
+    def __init__(
+        self,
+        gateway_url: str = "http://127.0.0.1:8000",
+        upstream: str = "ollama",
+        api_key: Optional[str] = None,
+        cipher_token: Optional[str] = None,
+    ):
         self.gateway_url = gateway_url.rstrip("/")
         self.upstream = upstream
         self.api_key = api_key
+        self.cipher_token = cipher_token
 
     def mask(self, text: str) -> Dict[str, Any]:
         res = httpx.post(f"{self.gateway_url}/api/process", json={"prompt": text}, timeout=10.0)
@@ -67,6 +74,8 @@ class CipherGatewayClient:
         }
         if self.api_key:
             headers["Authorization"] = f"Bearer {self.api_key}"
+        if self.cipher_token:
+            headers["X-Cipher-Token"] = self.cipher_token
         res = httpx.post(
             f"{self.gateway_url}/v1/chat/completions",
             headers=headers,

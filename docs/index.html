@@ -1768,6 +1768,7 @@ Prompt: "Verify গ্রাহক Rahim Uddin, Smart NID ১৯৯৪১২৩�
               <button class="wb-tab" data-tab="tabVision" onclick="switchWorkTab('tabVision')">02 &middot; Optical, QR &amp; EXIF Lab</button>
               <button class="wb-tab" data-tab="tabDocs" onclick="switchWorkTab('tabDocs')">03 &middot; Office (.docx/.xlsx) &amp; PDF</button>
               <button class="wb-tab" data-tab="tabAudit" onclick="switchWorkTab('tabAudit')">04 &middot; SHA-256 Audit &amp; Apps</button>
+              <button class="wb-tab" data-tab="tabB2B" onclick="switchWorkTab('tabB2B')">05 &middot; B2B API &amp; SDK</button>
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
               <a class="ext-link" href="https://chatgpt.com" target="_blank" rel="noopener">ChatGPT &#8599;</a>
@@ -1896,17 +1897,57 @@ Prompt: "Verify গ্রাহক Rahim Uddin, Smart NID ১৯৯৪১২৩�
                   <div class="pane-label"><span>Multi-Platform Native Shield Builds</span></div>
                   <div class="f-card" style="margin-bottom:12px;">
                     <h4>Android Shield App (Kotlin + ML Kit + Accessibility HUD)</h4>
-                    <p style="margin-bottom:10px;">Live typing mask, Ghost Twins, offline OCR + PDF redactor, Downloads export, and LAN War-Room sync.</p>
+                    <p style="margin-bottom:10px;">Live typing mask, Ghost Twins, offline OCR + PDF redactor, Downloads export, and LAN Mobile Sync.</p>
                     <a class="btn-store" style="padding:8px 14px;font-size:12px;" href="https://github.com/Saad200724/CipherGateway/raw/refs/heads/main/CipherGateway-Shield-Android-debug.apk">Download Android APK (50 MB)</a>
                   </div>
                   <div class="f-card" style="margin-bottom:0;">
                     <h4>Windows Desktop Bundle &amp; Chrome Extension 2.0</h4>
-                    <p style="margin-bottom:10px;">1-click Windows 10/11 setup installs the local `:8000` ONNX Sentinel, Win+Shift+S auto-guard, and Chrome Extension 2.0 together.</p>
+                    <p style="margin-bottom:10px;">1-click Windows 10/11 setup installs the local <code>:8000</code> ONNX Sentinel, Win+Shift+S auto-guard, and Chrome Extension 2.0 together.</p>
                     <div style="display:flex;flex-wrap:wrap;gap:8px;">
                       <a class="btn-store" style="padding:8px 14px;font-size:12px;" href="https://github.com/Saad200724/CipherGateway/releases/latest/download/CipherGateway-Setup-Windows.exe">1-Click Windows Setup (.exe)</a>
                       <a class="btn-store" style="padding:8px 14px;font-size:12px;" href="downloads/CipherGateway-Chrome-Extension.zip" download>Download Chrome Extension (.zip)</a>
                     </div>
                   </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- TAB 5: B2B DROP-IN API & SDK -->
+            <div id="tabB2B" class="tab-panel wb-pad">
+              <div class="grid-2" style="gap:18px;">
+                <div>
+                  <div class="pane-label"><span>B2B Drop-In API Token (Freemium &rarr; Enterprise)</span></div>
+                  <p class="muted-note" style="margin-top:0;">
+                    Any bank, fintech, mobile app, or AI agent adds one <code>cg_live_...</code> token + 1-line middleware. User prompts pass through CipherGateway before reaching OpenAI, Gemini, or Claude.
+                  </p>
+                  <div class="row-controls">
+                    <input type="text" id="b2bCompanyInput" value="DhakaPay AI Agent" placeholder="Company / App Name" style="flex:1;min-width:140px;" />
+                    <select id="b2bTierSelect">
+                      <option value="free">Free (1,000 req/mo)</option>
+                      <option value="pro" selected>Pro ($29 · 50k req/mo)</option>
+                      <option value="enterprise">Enterprise (On-Prem · Unlimited)</option>
+                    </select>
+                    <button class="primary" onclick="generateB2BToken()">Generate Token</button>
+                  </div>
+                  <div class="row-controls">
+                    <input type="text" id="b2bTokenVal" readonly value="cg_live_demo_fintech_2026" style="flex:1;color:var(--emerald-bright);font-weight:700;" />
+                    <button onclick="copyTextValue('b2bTokenVal')">Copy Token</button>
+                  </div>
+                  <div class="chips" style="margin-top:6px;">
+                    <button onclick="selectSdkLang('python', this)" class="sdk-btn" style="border-color:rgba(16,185,129,0.45);color:var(--emerald-bright);">Python OpenAI (1-Line)</button>
+                    <button onclick="selectSdkLang('node', this)" class="sdk-btn">Node.js / Next.js</button>
+                    <button onclick="selectSdkLang('fastapi', this)" class="sdk-btn">FastAPI Middleware</button>
+                    <button onclick="selectSdkLang('flutter', this)" class="sdk-btn">Mobile / Flutter</button>
+                  </div>
+                  <pre id="b2bSdkCode" class="out-box" style="margin:0;min-height:130px;color:#A7F3D0;"></pre>
+                  <div class="actions" style="margin-top:10px;margin-bottom:0;">
+                    <button onclick="copyB2BSdk()">Copy 1-Line Snippet</button>
+                    <button class="primary" onclick="testB2BShieldApi()">Test Live B2B API Call</button>
+                  </div>
+                </div>
+                <div>
+                  <div class="pane-label"><span>Live B2B Gateway Response (POST /api/b2b/shield)</span></div>
+                  <div id="b2bApiOut" class="out-box" style="min-height:290px;">Click "Test Live B2B API Call" to simulate an external fintech app sending customer NID + bKash PIN through your cg_live_... token before Cloud AI sees it.</div>
                 </div>
               </div>
             </div>
@@ -3432,6 +3473,102 @@ Prompt: "Verify গ্রাহক Rahim Uddin, Smart NID ১৯৯৪১২৩�
         }, 2800);
       }
     })();
+
+    // B2B Drop-In API Token & 1-Line SDK Showcase
+    const B2B_SNIPPETS = {
+      python: (tok) => `from openai import OpenAI\n# Drop-in 1-line shield: zero plaintext reaches OpenAI\nclient = OpenAI(\n  base_url="http://127.0.0.1:8000/v1",\n  api_key="YOUR_OPENAI_KEY",\n  default_headers={"X-Cipher-Token": "${tok}"}\n)`,
+      node: (tok) => `import OpenAI from "openai";\n// Drop-in Next.js / Node middleware\nconst openai = new OpenAI({\n  baseURL: "http://127.0.0.1:8000/v1",\n  apiKey: process.env.OPENAI_API_KEY,\n  defaultHeaders: { "X-Cipher-Token": "${tok}" }\n});`,
+      fastapi: (tok) => `from fastapi import FastAPI\nfrom ciphergateway_sdk import CipherGatewayMiddleware\n\napp = FastAPI()\napp.add_middleware(CipherGatewayMiddleware, token="${tok}")`,
+      flutter: (tok) => `// Dart / Flutter Fintech App\nfinal res = await http.post(Uri.parse("\$gateway/api/b2b/shield"),\n  headers: {"X-Cipher-Token": "${tok}"},\n  body: jsonEncode({"prompt": userInput, "ghost_mode": true}),\n);`
+    };
+    let currentSdkLang = "python";
+    let b2bDemoCount = 0;
+
+    function renderB2BSnippet() {
+      const el = document.getElementById("b2bSdkCode");
+      const tokEl = document.getElementById("b2bTokenVal");
+      if (!el || !tokEl) return;
+      el.textContent = B2B_SNIPPETS[currentSdkLang](tokEl.value || "cg_live_demo_fintech_2026");
+    }
+
+    function selectSdkLang(lang, btn) {
+      currentSdkLang = lang;
+      document.querySelectorAll(".sdk-btn").forEach(b => {
+        b.style.borderColor = "";
+        b.style.color = "";
+      });
+      if (btn) {
+        btn.style.borderColor = "rgba(16,185,129,0.45)";
+        btn.style.color = "var(--emerald-bright)";
+      }
+      renderB2BSnippet();
+    }
+
+    async function generateB2BToken() {
+      const company = (document.getElementById("b2bCompanyInput")?.value || "My AI App").trim();
+      const tier = document.getElementById("b2bTierSelect")?.value || "pro";
+      const tokEl = document.getElementById("b2bTokenVal");
+      try {
+        const res = await fetch("http://127.0.0.1:8000/api/b2b/tokens", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ company, tier })
+        });
+        if (res.ok) {
+          const data = await res.json();
+          tokEl.value = data.token;
+          renderB2BSnippet();
+          return;
+        }
+      } catch (_) {}
+      const hex = Array.from(crypto.getRandomValues(new Uint8Array(10))).map(b => b.toString(16).padStart(2, "0")).join("");
+      tokEl.value = `cg_live_${hex}`;
+      renderB2BSnippet();
+    }
+
+    async function copyB2BSdk() {
+      const txt = document.getElementById("b2bSdkCode")?.textContent || "";
+      if (txt) await navigator.clipboard.writeText(txt).catch(() => {});
+    }
+
+    async function testB2BShieldApi() {
+      const tok = document.getElementById("b2bTokenVal")?.value || "cg_live_demo_fintech_2026";
+      const tier = document.getElementById("b2bTierSelect")?.value || "pro";
+      const company = document.getElementById("b2bCompanyInput")?.value || "DhakaPay AI Agent";
+      const samplePrompt = "Verify customer Rahim Uddin, Smart NID 1994123456789, bKash PIN 4589, Visa 4111-1111-1111-1111";
+      const out = document.getElementById("b2bApiOut");
+
+      try {
+        const res = await fetch("http://127.0.0.1:8000/api/b2b/shield", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-Cipher-Token": tok },
+          body: JSON.stringify({ prompt: samplePrompt, provider: "openai", ghost_mode: true })
+        });
+        if (res.ok) {
+          const data = await res.json();
+          out.textContent = `// LIVE RESPONSE FROM LOCAL ENGINE (:8000/api/b2b/shield)\n` + JSON.stringify(data, null, 2);
+          return;
+        }
+      } catch (_) {}
+
+      b2bDemoCount++;
+      const masked = detectAndMask(samplePrompt, true);
+      const quotas = { free: 1000, pro: 50000, enterprise: 1000000 };
+      const payload = {
+        status: "SHIELDED",
+        company,
+        tier,
+        provider: "openai",
+        quota_remaining: (quotas[tier] || 50000) - b2bDemoCount,
+        requests_shielded: b2bDemoCount,
+        sanitized_prompt: masked.sanitized,
+        mask_count: masked.count,
+        latency_ms: Number(masked.latencyMs.toFixed(2)),
+      };
+      out.textContent = `// VERIFIED IN BROWSER RAM (SAME SCHEMA AS /api/b2b/shield)\n` + JSON.stringify(payload, null, 2);
+    }
+
+    renderB2BSnippet();
   </script>
 </body>
 </html>

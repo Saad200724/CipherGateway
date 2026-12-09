@@ -323,7 +323,7 @@ class CipherDesktopApp(ctk.CTk):
 
         ctk.CTkLabel(
             self.sidebar,
-            text=f"War-Room: {self.lan_url.replace('http://', '')}",
+            text=f"LAN Sync: {self.lan_url.replace('http://', '')}",
             fg_color="#102A24",
             text_color=EMERALD_BRIGHT,
             corner_radius=8,
@@ -335,7 +335,7 @@ class CipherDesktopApp(ctk.CTk):
 
         ctk.CTkButton(
             self.sidebar,
-            text="Open Web SOC War-Room",
+            text="Open Live Landing Tour",
             height=36,
             corner_radius=12,
             fg_color="#102A24",
@@ -344,7 +344,7 @@ class CipherDesktopApp(ctk.CTk):
             border_color="#234A3F",
             text_color=EMERALD_BRIGHT,
             font=("Segoe UI", 12, "bold"),
-            command=lambda: webbrowser.open("http://127.0.0.1:8000"),
+            command=lambda: webbrowser.open("https://cipher-gateway.nelbox.app/#tour"),
         ).pack(fill="x", padx=14, pady=4)
 
         ctk.CTkButton(
@@ -444,10 +444,10 @@ class CipherDesktopApp(ctk.CTk):
         kpi_row2.pack(fill="x", padx=18, pady=(0, 12))
         kpi_row2.grid_columnconfigure((0, 1, 2), weight=1)
 
-        self.kpi_saved_val = self._make_kpi_tile(kpi_row2, 0, "Breach Risk Saved", "#FCD34D")
+        self.kpi_saved_val = self._make_kpi_tile(kpi_row2, 0, "Total Shielded Reqs", "#34D399")
         self.kpi_latency_val = self._make_kpi_tile(kpi_row2, 1, "Avg Latency", EMERALD_BRIGHT)
         self.kpi_chain_val = self._make_kpi_tile(kpi_row2, 2, "SHA-256 Chain", TEXT_MAIN)
-        self.kpi_saved_val.configure(text="$0 / ৳0", font=("Consolas", 15, "bold"))
+        self.kpi_saved_val.configure(text="0 reqs", font=("Consolas", 15, "bold"))
         self.kpi_latency_val.configure(text="0.11 ms", font=("Consolas", 17, "bold"))
         self.kpi_chain_val.configure(text="VERIFIED (0)", font=("Consolas", 15, "bold"))
 
@@ -457,7 +457,7 @@ class CipherDesktopApp(ctk.CTk):
         ctk.CTkLabel(
             matrix_box,
             text="11 ACTIVE ENGINES:  Regex+Luhn · Shannon Entropy · Context NLP · বাংলা/Banglish · Ghost Twins · "
-            "Injection 403 · RapidOCR ONNX · QR Black-Box · EXIF GPS Strip · PDF Redactor · War-Room Sync",
+            "Injection 403 · RapidOCR ONNX · QR Black-Box · EXIF GPS Strip · PDF Redactor · LAN Mobile Sync",
             text_color=EMERALD_BRIGHT,
             font=("Consolas", 10.5, "bold"),
             justify="left",
@@ -835,7 +835,7 @@ class CipherDesktopApp(ctk.CTk):
         self.txt_wiretap.pack(fill="both", expand=True, padx=18, pady=(0, 16))
         self.txt_wiretap.insert(
             "1.0",
-            f"[WAR-ROOM ONLINE] Listening on {self.lan_url} for local + Android Shield telemetry...\n"
+            f"[LOCAL ENGINE ONLINE] Listening on {self.lan_url} for local + Android Shield telemetry...\n"
             "[0-DISK RETENTION] SHA-256 tamper-evident RAM audit ledger initialized.",
         )
         return root
@@ -1396,9 +1396,7 @@ class CipherDesktopApp(ctk.CTk):
         self.kpi_masked_val.configure(text=str(m["total_leaks_prevented"]))
         self.kpi_blocked_val.configure(text=str(m["total_injections_blocked"]))
         self.kpi_vault_val.configure(text=str(len(vault_instance._vault)))
-        usd = m["compliance_fines_saved_usd"]
-        bdt = usd * 120
-        self.kpi_saved_val.configure(text=f"${usd:,} / ৳{bdt:,}")
+        self.kpi_saved_val.configure(text=f"{m['total_requests']} reqs")
         lat = m["average_latency_ms"] or 0.11
         self.kpi_latency_val.configure(text=f"{lat} ms")
         valid = telemetry_hub.verify_chain()

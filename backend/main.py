@@ -586,11 +586,140 @@ async def gateway_process_image(file: UploadFile = File(...)):
         }
     )
 
-@app.get("/", response_class=HTMLResponse)
+@app.get("/")
 async def root():
-    if os.path.exists(INDEX_HTML):
-        return FileResponse(INDEX_HTML)
-    return "<h1>CipherGateway Core Online</h1>"
+    """Clean JSON service status — public UI & Web Tour live on https://cipher-gateway.nelbox.app/."""
+    hw = hardware_scaler.get_hardware_status()
+    return {
+        "status": "running",
+        "service": "CipherGateway Local ONNX + DLP Engine",
+        "landing_page": "https://cipher-gateway.nelbox.app/",
+        "engine_mode": hw["mode"],
+        "api_docs": "/docs",
+        "b2b_shield": "/api/b2b/shield",
+        "b2b_tokens": "/api/b2b/tokens",
+    }
+
+
+# =========================================================================
+# B2B DROP-IN API TOKEN REGISTRY & MIDDLEWARE SHIELD (cg_live_...)
+# =========================================================================
+_B2B_QUOTAS = {"free": 1000, "pro": 50000, "enterprise": 1000000}
+_b2b_tokens: Dict[str, Dict[str, Any]] = {
+    "cg_live_demo_fintech_2026": {
+        "token": "cg_live_demo_fintech_2026",
+        "company": "Demo Fintech Sandbox",
+        "tier": "pro",
+        "monthly_quota": 50000,
+        "requests_shielded": 0,
+        "secrets_masked": 0,
+        "created_at": time.time(),
+    }
+}
+
+
+class B2BTokenCreateBody(BaseModel):
+    company: str = "My AI App"
+    tier: str = "free"
+
+
+class B2BShieldBody(BaseModel):
+    prompt: str
+    provider: str = "openai"
+    ghost_mode: bool = False
+
+
+@app.post("/api/b2b/tokens")
+async def create_b2b_token(body: B2BTokenCreateBody):
+    """Issues a B2B Drop-In API Token (cg_live_...) for external apps/agents."""
+    import secrets
+    tier = body.tier.lower().strip()
+    if tier not in _B2B_QUOTAS:
+        tier = "free"
+    tok = f"cg_live_{secrets.token_hex(12)}"
+    rec = {
+        "token": tok,
+        "company": (body.company or "My AI App")[:64],
+        "tier": tier,
+        "monthly_quota": _B2B_QUOTAS[tier],
+        "requests_shielded": 0,
+        "secrets_masked": 0,
+        "created_at": time.time(),
+    }
+    _b2b_tokens[tok] = rec
+    return rec
+
+
+@app.get("/api/b2b/tokens")
+async def list_b2b_tokens():
+    """Returns B2B token usage & quota summary."""
+    return {
+        "tokens": [
+            {
+                "token_preview": f"{t['token'][:15]}...{t['token'][-4:]}",
+                "company": t["company"],
+                "tier": t["tier"],
+                "monthly_quota": t["monthly_quota"],
+                "requests_shielded": t["requests_shielded"],
+                "secrets_masked": t["secrets_masked"],
+            }
+            for t in _b2b_tokens.values()
+        ]
+    }
+
+
+@app.post("/api/b2b/shield")
+async def b2b_shield_endpoint(
+    body: B2BShieldBody,
+    request: Request,
+):
+    """
+    B2B Drop-In API Gateway Endpoint:
+    External apps pass `X-Cipher-Token: cg_live_...` (or `Authorization: Bearer cg_live_...`).
+    Sanitizes/masks PII & blocks prompt injections before forwarding to any Cloud LLM.
+    """
+    tok = (
+        request.headers.get("X-Cipher-Token")
+        or request.headers.get("Authorization", "").replace("Bearer ", "").strip()
+    )
+    if not tok or tok not in _b2b_tokens:
+        raise HTTPException(
+            status_code=401,
+            detail={"error": "INVALID_B2B_TOKEN", "message": "Provide a valid X-Cipher-Token (cg_live_...)."},
+        )
+
+    tenant = _b2b_tokens[tok]
+    if tenant["requests_shielded"] >= tenant["monthly_quota"]:
+        raise HTTPException(
+            status_code=429,
+            detail={"error": "QUOTA_EXCEEDED", "message": "Monthly B2B API quota reached. Upgrade tier."},
+        )
+
+    start_time = time.perf_counter()
+    res = await process_prompt_alias(
+        ProcessPromptBody(
+            prompt=body.prompt,
+            mask_mode="ghost" if body.ghost_mode else "token",
+        )
+    )
+    latency_ms = round((time.perf_counter() - start_time) * 1000, 2)
+    mask_count = int(res.get("mask_count") or len(res.get("token_map") or {}))
+    tenant["requests_shielded"] += 1
+    tenant["secrets_masked"] += mask_count
+
+    return {
+        "status": "SHIELDED",
+        "company": tenant["company"],
+        "tier": tenant["tier"],
+        "provider": body.provider,
+        "quota_remaining": max(0, tenant["monthly_quota"] - tenant["requests_shielded"]),
+        "requests_shielded": tenant["requests_shielded"],
+        "sanitized_prompt": res.get("sanitized_prompt", body.prompt),
+        "mask_count": mask_count,
+        "threats": res.get("detected_threats", []),
+        "session_id": res.get("session_id"),
+        "latency_ms": latency_ms,
+    }
 
 @app.get("/api/gateway/benchmark")
 async def gateway_benchmark():
@@ -837,10 +966,10 @@ async def warroom_ingest(body: WarRoomEventBody):
 async def api_status():
     hw = hardware_scaler.get_hardware_status()
     return {
-        "service": "CipherGateway Enterprise",
-        "tagline": "Zero-Trust Context Masking & Threat Interception Engine ('HTTPS for AI')",
+        "service": "CipherGateway Local Engine",
+        "tagline": "Zero-Trust Context Masking & Threat Interception Engine",
         "status": "ONLINE",
-        "lan_warroom_url": f"http://{get_lan_ipv4()}:8000",
+        "lan_sync_url": f"http://{get_lan_ipv4()}:8000",
         "hardware_engine": hw,
         "timestamp": time.time(),
         "endpoints": {
