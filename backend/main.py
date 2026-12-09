@@ -606,9 +606,9 @@ async def root():
 # =========================================================================
 _B2B_QUOTAS = {"free": 1000, "pro": 50000, "enterprise": 1000000}
 _b2b_tokens: Dict[str, Dict[str, Any]] = {
-    "cg_live_demo_fintech_2026": {
-        "token": "cg_live_demo_fintech_2026",
-        "company": "Demo Fintech Sandbox",
+    "cg_live_fintech_sandbox_2026": {
+        "token": "cg_live_fintech_sandbox_2026",
+        "company": "DhakaPay Fintech Sandbox",
         "tier": "pro",
         "monthly_quota": 50000,
         "requests_shielded": 0,

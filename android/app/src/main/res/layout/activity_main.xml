@@ -386,7 +386,7 @@
                         android:id="@+id/swProxyLan"
                         android:layout_width="match_parent"
                         android:layout_height="44dp"
-                        android:text="LAN Hotspot Mode (Multi-Device Demo)"
+                        android:text="LAN Hotspot Sync (Phone + PC)"
                         android:textColor="@color/cipher_muted"
                         android:textSize="13sp" />
 
@@ -413,7 +413,7 @@
                             android:layout_weight="1"
                             android:background="@drawable/shape_input_box"
                             android:fontFamily="monospace"
-                            android:hint="PC War-Room IP (192.168.0.x:8000)"
+                            android:hint="PC Engine IP (192.168.0.x:8000)"
                             android:inputType="textUri"
                             android:paddingHorizontal="10dp"
                             android:singleLine="true"

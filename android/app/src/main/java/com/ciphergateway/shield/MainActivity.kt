@@ -257,7 +257,7 @@ class MainActivity : AppCompatActivity() {
             prefs.warRoomHost = host
             WarRoomSyncClient.targetHost = host
             if (host.isBlank()) {
-                Toast.makeText(this, "PC War-Room Sync cleared", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "PC LAN Sync cleared", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
             binding.btnSyncWarRoom.text = "Linking..."
@@ -266,11 +266,11 @@ class MainActivity : AppCompatActivity() {
                 if (ok) {
                     WarRoomSyncClient.pushWiretapAsync(
                         "ANDROID_LINKED",
-                        "[PHONE SHIELD CONNECTED] Streaming real-time alerts to PC War-Room",
+                        "[PHONE SHIELD CONNECTED] Streaming real-time alerts to PC LAN Engine",
                         0
                     )
                     binding.btnSyncWarRoom.text = "Linked ✓"
-                    Toast.makeText(this@MainActivity, "Linked to PC War-Room ($host)!", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@MainActivity, "Linked to PC Engine ($host)!", Toast.LENGTH_SHORT).show()
                 } else {
                     binding.btnSyncWarRoom.text = "Retry"
                     Toast.makeText(this@MainActivity, "Cannot reach $host — check Wi-Fi & Firewall", Toast.LENGTH_LONG).show()
