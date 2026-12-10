@@ -481,6 +481,8 @@ class CipherDesktopApp(ctk.CTk):
             command=self._toggle_clipboard_guard,
         )
         self.sw_clipboard.pack(fill="x", padx=18, pady=6)
+        self.sw_clipboard.select()
+        clipboard_guard.start()
 
         self.sw_auto_screenshot = ctk.CTkSwitch(
             ctrl,
@@ -490,6 +492,8 @@ class CipherDesktopApp(ctk.CTk):
             command=self._toggle_auto_screenshot_guard,
         )
         self.sw_auto_screenshot.pack(fill="x", padx=18, pady=2)
+        self.sw_auto_screenshot.select()
+        self.auto_shot_guard.start()
 
         self.sw_ghost_twin = ctk.CTkSwitch(
             ctrl,
@@ -1393,6 +1397,13 @@ class CipherDesktopApp(ctk.CTk):
 
     def _refresh_kpis_now(self):
         m = telemetry_hub.metrics
+        if not getattr(self, "_owns_port_8000", True):
+            try:
+                with urllib.request.urlopen("http://127.0.0.1:8000/api/metrics", timeout=0.5) as r:
+                    if r.status == 200:
+                        m = json.loads(r.read().decode("utf-8"))
+            except Exception:
+                pass
         self.kpi_masked_val.configure(text=str(m["total_leaks_prevented"]))
         self.kpi_blocked_val.configure(text=str(m["total_injections_blocked"]))
         self.kpi_vault_val.configure(text=str(len(vault_instance._vault)))
@@ -1440,7 +1451,8 @@ class CipherDesktopApp(ctk.CTk):
         clipboard_guard.stop()
         self.auto_shot_guard.stop()
         self.hotkeys.stop()
-        self.server.should_exit = True
+        if self.server:
+            self.server.should_exit = True
         if self.tray_icon:
             try:
                 self.tray_icon.stop()
@@ -1449,7 +1461,19 @@ class CipherDesktopApp(ctk.CTk):
         self.after(0, self.destroy)
 
 
-def _start_uvicorn() -> uvicorn.Server:
+_OWNS_PORT_8000 = True
+
+
+def _start_uvicorn() -> Optional[uvicorn.Server]:
+    global _OWNS_PORT_8000
+    try:
+        with urllib.request.urlopen("http://127.0.0.1:8000/health", timeout=0.6) as r:
+            if r.status == 200:
+                _OWNS_PORT_8000 = False
+                return None
+    except Exception:
+        _OWNS_PORT_8000 = True
+
     try:
         config = uvicorn.Config(fastapi_app, host="0.0.0.0", port=8000, log_config=None, access_log=False)
         server = uvicorn.Server(config)
@@ -1474,6 +1498,7 @@ def main():
 
     server = _start_uvicorn()
     desktop_ui = CipherDesktopApp(server)
+    desktop_ui._owns_port_8000 = _OWNS_PORT_8000
 
     def on_tray_open(icon, item):
         desktop_ui._restore_window()
