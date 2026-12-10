@@ -174,7 +174,7 @@
     } else if (type === "success" || type === "shield") {
       toast.style.backgroundColor = "rgba(4, 28, 29, 0.94)";
       toast.style.borderColor = "#10B981";
-      toast.style.color = "#DAF1DE";
+      toast.style.color = "#FAFAFA";
       toast.style.boxShadow = "0 10px 32px rgba(16, 185, 129, 0.25)";
       toast.innerHTML = `<span style="font-size: 15px;">🛡️</span> <span>${message}</span>`;
     } else if (type === "warn") {
@@ -185,8 +185,8 @@
       toast.innerHTML = `<span style="font-size: 15px;">⚠️</span> <span>${message}</span>`;
     } else {
       toast.style.backgroundColor = "rgba(8, 38, 33, 0.94)";
-      toast.style.borderColor = "#235347";
-      toast.style.color = "#DAF1DE";
+      toast.style.borderColor = "#3F3F46";
+      toast.style.color = "#FAFAFA";
       toast.style.boxShadow = "0 10px 32px rgba(35, 83, 71, 0.25)";
       toast.innerHTML = `<span style="font-size: 15px;">🔒</span> <span>${message}</span>`;
     }
@@ -227,7 +227,7 @@
       padding: 7px 14px;
       border-radius: 9999px;
       background: rgba(5, 31, 32, 0.88);
-      border: 1px solid #163832;
+      border: 1px solid #27272A;
       box-shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
       backdrop-filter: blur(10px);
       cursor: pointer;
@@ -238,19 +238,19 @@
 
     badge.innerHTML = `
       <div id="cg-hud-dot" style="width: 8px; height: 8px; border-radius: 50%; background: #10B981; box-shadow: 0 0 6px #10B981;"></div>
-      <span id="cg-hud-brand" style="font-size: 11px; font-weight: 700; color: #DAF1DE; letter-spacing: -0.2px;">CipherGateway</span>
-      <span id="cg-hud-count" style="font-size: 10px; font-weight: 600; color: #8EB69B; background: #0B2B26; padding: 2px 6px; border-radius: 6px; border: 1px solid #235347;">Active</span>
+      <span id="cg-hud-brand" style="font-size: 11px; font-weight: 700; color: #FAFAFA; letter-spacing: -0.2px;">CipherGateway</span>
+      <span id="cg-hud-count" style="font-size: 10px; font-weight: 600; color: #A1A1AA; background: #18181B; padding: 2px 6px; border-radius: 6px; border: 1px solid #3F3F46;">Active</span>
       <button id="cg-hud-demask" title="Restore masked AI replies in RAM" style="font-size:10px;font-weight:700;color:#6EE7B7;background:#0F3D34;border:1px solid #10B981;border-radius:6px;padding:2px 6px;cursor:pointer;">De-Mask</button>
       <button id="cg-hud-wipe" title="Wipe RAM Vault" style="font-size:10px;font-weight:700;color:#FDA4AF;background:#3B0D16;border:1px solid #F43F5E;border-radius:6px;padding:2px 6px;cursor:pointer;">Wipe</button>
     `;
 
     badge.addEventListener("mouseenter", () => {
       badge.style.transform = "scale(1.03)";
-      badge.style.borderColor = "#8EB69B";
+      badge.style.borderColor = "#A1A1AA";
     });
     badge.addEventListener("mouseleave", () => {
       badge.style.transform = "scale(1.0)";
-      badge.style.borderColor = "#163832";
+      badge.style.borderColor = "#27272A";
     });
     badge.addEventListener("click", (e) => {
       if (e.target.id === "cg-hud-demask") {

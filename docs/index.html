@@ -17,19 +17,19 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
   <style>
     :root {
-      --bg: #050809;
-      --bg-2: #090E11;
-      --surface: rgba(14, 21, 24, 0.84);
-      --surface-solid: #0D1417;
-      --well: #060A0B;
-      --border: rgba(255, 255, 255, 0.08);
-      --border-em: rgba(16, 185, 129, 0.34);
-      --emerald: #10B981;
-      --emerald-bright: #34D399;
-      --cyan: #38BDF8;
-      --text: #F8FAFC;
-      --muted: #94A3B8;
-      --dim: #64748B;
+      --bg: #09090B;
+      --bg-2: #0E0E11;
+      --surface: rgba(17, 17, 19, 0.88);
+      --surface-solid: #111113;
+      --well: #09090B;
+      --border: #27272A;
+      --border-em: rgba(255, 255, 255, 0.18);
+      --emerald: #FAFAFA;
+      --emerald-bright: #FFFFFF;
+      --cyan: #A1A1AA;
+      --text: #FAFAFA;
+      --muted: #A1A1AA;
+      --dim: #71717A;
       --danger: #F43F5E;
       --warn: #F59E0B;
     }
@@ -39,8 +39,7 @@
       margin: 0;
       font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       background:
-        radial-gradient(1100px 540px at 50% -6%, rgba(16, 185, 129, 0.14), transparent 62%),
-        radial-gradient(800px 460px at 84% 24%, rgba(56, 189, 248, 0.06), transparent 65%),
+        radial-gradient(1000px 460px at 50% -8%, rgba(255, 255, 255, 0.055), transparent 65%),
         var(--bg);
       color: var(--text);
       line-height: 1.58;
@@ -132,21 +131,20 @@
       width: 7px;
       height: 7px;
       border-radius: 50%;
-      background: var(--emerald);
-      box-shadow: 0 0 8px var(--emerald);
+      background: #22C55E;
+      box-shadow: 0 0 6px rgba(34, 197, 94, 0.6);
     }
     .nav-cta {
       text-decoration: none;
-      background: linear-gradient(135deg, var(--emerald), #059669);
-      color: #031510;
+      background: #FFFFFF;
+      color: #09090B;
       font-weight: 700;
       font-size: 12.5px;
       padding: 8px 16px;
       border-radius: 999px;
-      box-shadow: 0 0 24px rgba(16, 185, 129, 0.35);
-      transition: transform 0.12s ease, box-shadow 0.2s ease;
+      transition: transform 0.12s ease, background 0.15s ease;
     }
-    .nav-cta:hover { transform: translateY(-1px); box-shadow: 0 0 32px rgba(16, 185, 129, 0.55); }
+    .nav-cta:hover { transform: translateY(-1px); background: #E4E4E7; }
 
     .wrap { max-width: 1140px; margin: 0 auto; padding: 0 24px; }
     .kicker {
@@ -155,12 +153,12 @@
       font-weight: 700;
       letter-spacing: 0.12em;
       text-transform: uppercase;
-      color: var(--emerald-bright);
+      color: var(--muted);
       margin-bottom: 10px;
     }
     .dim { color: var(--dim); }
     .em-accent {
-      background: linear-gradient(90deg, #34D399 0%, #38BDF8 100%);
+      background: linear-gradient(90deg, #FFFFFF 0%, #A1A1AA 100%);
       -webkit-background-clip: text;
       -webkit-text-fill-color: transparent;
     }
@@ -178,8 +176,9 @@
       margin: 0 auto 22px;
       border-radius: 20px;
       padding: 4px;
-      background: linear-gradient(145deg, rgba(16, 185, 129, 0.45), rgba(56, 189, 248, 0.15));
-      box-shadow: 0 0 48px rgba(16, 185, 129, 0.28);
+      background: linear-gradient(145deg, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0.05));
+      border: 1px solid #27272A;
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.65);
     }
     .hero-chip-top img {
       width: 100%;
@@ -237,7 +236,7 @@
       text-decoration: none;
       transition: border-color 0.15s ease, background 0.15s ease;
     }
-    .btn-store:hover { border-color: var(--emerald); background: rgba(16, 185, 129, 0.08); }
+    .btn-store:hover { border-color: var(--emerald); background: rgba(255, 255, 255, 0.08); }
 
     /* SVG Circuit Trace Divider */
     .trace-divider {
@@ -288,22 +287,22 @@
       will-change: color;
     }
     .st-word.scrambling {
-      color: #34D399;
+      color: #FAFAFA;
       font-family: 'JetBrains Mono', monospace;
     }
     .st-word.lit {
       color: #F8FAFC;
     }
     .st-word.key.lit {
-      color: #34D399;
+      color: #FAFAFA;
     }
     .st-word code {
       font-family: 'JetBrains Mono', monospace;
       font-size: 0.85em;
       padding: 2px 8px;
       border-radius: 8px;
-      background: rgba(16, 185, 129, 0.09);
-      border: 1px solid rgba(16, 185, 129, 0.22);
+      background: rgba(255, 255, 255, 0.09);
+      border: 1px solid rgba(255, 255, 255, 0.22);
       color: inherit;
     }
     .statement-meter {
@@ -323,7 +322,7 @@
       width: 12%;
       height: 100%;
       border-radius: 999px;
-      background: linear-gradient(90deg, #10B981, #38BDF8);
+      background: linear-gradient(90deg, #FFFFFF, #A1A1AA);
       transition: width 0.15s ease-out;
     }
     @media (max-width: 720px) {
@@ -395,11 +394,11 @@
     }
     .ascii-cycle {
       display: inline-block;
-      color: #10B981;
+      color: #FFFFFF;
       min-height: 1.2em;
     }
     .ascii-cycle .ch-scramble {
-      color: #38BDF8;
+      color: #A1A1AA;
     }
     .ascii-cue {
       writing-mode: vertical-rl;
@@ -408,7 +407,7 @@
       font-size: 11px;
       font-weight: 700;
       letter-spacing: 0.22em;
-      color: #38BDF8;
+      color: #A1A1AA;
       text-decoration: none;
       display: inline-flex;
       align-items: center;
@@ -421,7 +420,7 @@
       content: "";
       width: 2px;
       height: 54px;
-      background: linear-gradient(180deg, #38BDF8, transparent);
+      background: linear-gradient(180deg, #A1A1AA, transparent);
     }
     @media (max-width: 720px) {
       .ascii-stage { min-height: 360px; }
@@ -456,7 +455,7 @@
     .step-item:hover { background: rgba(255, 255, 255, 0.02); }
     .step-item.active {
       border-left-color: var(--emerald);
-      background: rgba(16, 185, 129, 0.07);
+      background: rgba(255, 255, 255, 0.07);
     }
     .step-num {
       font-family: 'JetBrains Mono', monospace;
@@ -511,8 +510,8 @@
       font-size: 10.5px;
       font-weight: 700;
       color: var(--emerald-bright);
-      background: rgba(16, 185, 129, 0.12);
-      border: 1px solid rgba(16, 185, 129, 0.35);
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.35);
       padding: 4px 10px;
       border-radius: 999px;
       margin-bottom: 12px;
@@ -578,7 +577,7 @@
     }
     .hub-trace-base {
       fill: none;
-      stroke: rgba(16, 185, 129, 0.16);
+      stroke: rgba(255, 255, 255, 0.16);
       stroke-width: 1.6;
     }
     .hub-trace-pulse {
@@ -613,8 +612,8 @@
     }
     .f-card:hover {
       transform: translateY(-2px);
-      border-color: rgba(16, 185, 129, 0.48);
-      box-shadow: 0 14px 36px rgba(16, 185, 129, 0.12);
+      border-color: rgba(255, 255, 255, 0.48);
+      box-shadow: 0 14px 36px rgba(255, 255, 255, 0.12);
     }
     .f-card-top {
       display: flex;
@@ -629,16 +628,16 @@
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      background: rgba(16, 185, 129, 0.12);
-      border: 1px solid rgba(16, 185, 129, 0.28);
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.28);
       color: var(--emerald-bright);
       flex-shrink: 0;
     }
     .f-card h4 { margin: 0; font-size: 14.5px; font-weight: 700; color: #FFFFFF; letter-spacing: -0.01em; }
     .f-card p { margin: 0; font-size: 12.5px; color: var(--muted); line-height: 1.5; }
     .f-card kbd {
-      background: rgba(16, 185, 129, 0.1);
-      border: 1px solid rgba(16, 185, 129, 0.25);
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.25);
       border-radius: 5px;
       padding: 1px 5px;
       font-family: 'JetBrains Mono', monospace;
@@ -672,7 +671,7 @@
       width: 164px;
       height: 164px;
       border-radius: 50%;
-      border: 1px dashed rgba(16, 185, 129, 0.32);
+      border: 1px dashed rgba(255, 255, 255, 0.32);
       animation: spinSlow 24s linear infinite;
     }
     .hub-core-aura {
@@ -680,7 +679,7 @@
       width: 170px;
       height: 170px;
       border-radius: 50%;
-      background: radial-gradient(circle, rgba(16, 185, 129, 0.14) 0%, transparent 70%);
+      background: radial-gradient(circle, rgba(255, 255, 255, 0.14) 0%, transparent 70%);
       filter: blur(8px);
     }
     @keyframes spinSlow { to { transform: rotate(360deg); } }
@@ -690,7 +689,7 @@
       height: 108px;
       border-radius: 26px;
       padding: 5px;
-      background: linear-gradient(145deg, rgba(16, 185, 129, 0.35), rgba(56, 189, 248, 0.15));
+      background: linear-gradient(145deg, rgba(255, 255, 255, 0.35), rgba(161, 161, 170, 0.15));
       box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
     }
     .hub-center img { width: 100%; height: 100%; border-radius: 20px; display: block; }
@@ -745,7 +744,7 @@
     }
     .m-logo-tile:hover {
       transform: translateY(-2px);
-      border-color: rgba(16, 185, 129, 0.48);
+      border-color: rgba(255, 255, 255, 0.48);
     }
     .m-logo-tile img {
       width: 22px;
@@ -823,8 +822,8 @@
     }
     .wb-tab:hover { color: #FFFFFF; background: rgba(255, 255, 255, 0.04); }
     .wb-tab.active {
-      background: rgba(16, 185, 129, 0.12);
-      border-color: rgba(16, 185, 129, 0.32);
+      background: rgba(255, 255, 255, 0.12);
+      border-color: rgba(255, 255, 255, 0.32);
       color: var(--emerald-bright);
     }
     .wb-body { padding: 0; }
@@ -871,14 +870,14 @@
       background: rgba(255, 255, 255, 0.06);
     }
     button.primary, .file-lbl.primary {
-      background: #10B981;
-      color: #031510;
-      border-color: #10B981;
+      background: #FFFFFF;
+      color: #09090B;
+      border-color: #FFFFFF;
       font-weight: 700;
     }
     button.primary:hover, .file-lbl.primary:hover {
-      background: #34D399;
-      border-color: #34D399;
+      background: #E4E4E7;
+      border-color: #E4E4E7;
     }
     button.danger {
       background: rgba(244, 63, 94, 0.08);
@@ -927,7 +926,7 @@
       resize: vertical;
       outline: none;
     }
-    textarea:focus { border-color: rgba(16, 185, 129, 0.45); }
+    textarea:focus { border-color: rgba(255, 255, 255, 0.45); }
     .out-box {
       background: #050809;
       border: 1px solid rgba(255, 255, 255, 0.08);
@@ -958,8 +957,8 @@
     }
     .demask-drawer summary:hover { color: #FFFFFF; }
     .tok {
-      background: rgba(16, 185, 129, 0.15);
-      border: 1px solid rgba(16, 185, 129, 0.45);
+      background: rgba(255, 255, 255, 0.15);
+      border: 1px solid rgba(255, 255, 255, 0.45);
       color: #6EE7B7;
       padding: 1px 6px;
       border-radius: 5px;
@@ -1011,7 +1010,7 @@
       border: 1px solid var(--border);
       color: var(--muted);
     }
-    .tag.accent { color: var(--emerald-bright); background: rgba(16, 185, 129, 0.1); border-color: rgba(16, 185, 129, 0.3); }
+    .tag.accent { color: var(--emerald-bright); background: rgba(255, 255, 255, 0.1); border-color: rgba(255, 255, 255, 0.3); }
 
     /* Section 8: Under the Hood (Senthora Animated Trace Architecture) */
     .inside-sec {
@@ -1027,8 +1026,8 @@
       width: 560px;
       height: 440px;
       background:
-        radial-gradient(ellipse at 45% 45%, rgba(16, 185, 129, 0.14), transparent 62%),
-        radial-gradient(ellipse at 65% 58%, rgba(56, 189, 248, 0.09), transparent 58%);
+        radial-gradient(ellipse at 45% 45%, rgba(255, 255, 255, 0.14), transparent 62%),
+        radial-gradient(ellipse at 65% 58%, rgba(161, 161, 170, 0.09), transparent 58%);
       filter: blur(28px);
       pointer-events: none;
       z-index: 0;
@@ -1060,7 +1059,7 @@
       left: 50%;
       width: 1.5px;
       transform: translateX(-50%);
-      background: linear-gradient(180deg, rgba(16, 185, 129, 0.75), rgba(16, 185, 129, 0.22), rgba(56, 189, 248, 0.35));
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.75), rgba(255, 255, 255, 0.22), rgba(161, 161, 170, 0.35));
       z-index: 0;
     }
     .hood-logo-box {
@@ -1070,8 +1069,9 @@
       height: 92px;
       border-radius: 22px;
       padding: 5px;
-      background: linear-gradient(145deg, #34D399 0%, #10B981 55%, #059669 100%);
-      box-shadow: 0 0 24px rgba(16, 185, 129, 0.24), 0 12px 28px rgba(0, 0, 0, 0.45);
+      background: #18181B;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
       transition: transform 0.25s ease;
     }
     .hood-logo-box:hover {
@@ -1100,16 +1100,16 @@
       transition: border-color 0.25s ease, transform 0.25s ease, box-shadow 0.25s ease;
     }
     .hood-chip:hover {
-      border-color: rgba(16, 185, 129, 0.48);
+      border-color: rgba(255, 255, 255, 0.48);
       transform: translateY(-2px);
-      box-shadow: 0 14px 34px rgba(16, 185, 129, 0.14);
+      box-shadow: 0 14px 34px rgba(255, 255, 255, 0.14);
     }
     .hood-chip-ico {
       width: 28px;
       height: 28px;
       border-radius: 8px;
-      background: rgba(16, 185, 129, 0.12);
-      border: 1px solid rgba(16, 185, 129, 0.28);
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.28);
       display: inline-flex;
       align-items: center;
       justify-content: center;
@@ -1135,7 +1135,7 @@
     }
     .hood-rail {
       fill: none;
-      stroke: rgba(16, 185, 129, 0.14);
+      stroke: rgba(255, 255, 255, 0.14);
       stroke-width: 1.8;
     }
     .hood-beam {
@@ -1154,11 +1154,11 @@
       to { stroke-dashoffset: 0; }
     }
     .hood-dot-node {
-      fill: #34D399;
+      fill: #FAFAFA;
     }
     .hood-dot-halo {
-      fill: rgba(16, 185, 129, 0.2);
-      stroke: rgba(52, 211, 153, 0.45);
+      fill: rgba(255, 255, 255, 0.2);
+      stroke: rgba(255, 255, 255, 0.45);
       stroke-width: 1;
       animation: haloBeat 2.4s ease-in-out infinite;
     }
@@ -1184,8 +1184,8 @@
       transition: background 0.22s ease, border-color 0.22s ease;
     }
     .hood-spec:hover {
-      background: rgba(16, 185, 129, 0.045);
-      border-color: rgba(16, 185, 129, 0.22);
+      background: rgba(255, 255, 255, 0.045);
+      border-color: rgba(255, 255, 255, 0.22);
     }
     .hood-spec h4 {
       margin: 0 0 5px;
@@ -1261,8 +1261,8 @@
     }
     .seg-btn:hover { color: #FFFFFF; border-color: rgba(255, 255, 255, 0.22); }
     .seg-btn.active {
-      background: rgba(16, 185, 129, 0.14);
-      border-color: rgba(16, 185, 129, 0.55);
+      background: rgba(255, 255, 255, 0.14);
+      border-color: rgba(255, 255, 255, 0.55);
       color: #FFFFFF;
     }
     .big-stat-wrap {
@@ -1291,8 +1291,8 @@
       margin: 14px 0 26px;
       padding: 6px 16px;
       border-radius: 999px;
-      background: rgba(16, 185, 129, 0.07);
-      border: 1px solid rgba(16, 185, 129, 0.34);
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(255, 255, 255, 0.34);
       color: var(--emerald-bright);
       font-size: 12.5px;
       font-weight: 600;
@@ -1317,8 +1317,8 @@
       transition: border-color 0.2s ease, transform 0.15s ease, background 0.2s ease;
     }
     .bench-cta:hover {
-      border-color: rgba(16, 185, 129, 0.5);
-      background: rgba(16, 185, 129, 0.08);
+      border-color: rgba(255, 255, 255, 0.5);
+      background: rgba(255, 255, 255, 0.08);
       transform: translateY(-1px);
     }
     .bench-cta small { display: block; font-size: 10px; color: var(--muted); font-weight: 500; line-height: 1.2; }
@@ -1446,7 +1446,7 @@
       width: 42px;
       height: 42px;
       border-radius: 50%;
-      background: rgba(16, 185, 129, 0.16);
+      background: rgba(255, 255, 255, 0.16);
       border: 1px solid var(--border-em);
       color: var(--emerald-bright);
       display: flex;
@@ -1501,8 +1501,8 @@
 
       <svg class="trace-divider" viewBox="0 0 960 64" fill="none" xmlns="http://www.w3.org/2000/svg">
         <path d="M40 16 H440 L480 48 L520 16 H920" stroke="rgba(16,185,129,0.22)" stroke-width="1.5" />
-        <path class="trace-pulse" d="M40 16 H440 L480 48 L520 16 H920" stroke="#34D399" stroke-width="2" />
-        <circle cx="480" cy="48" r="5" fill="#10B981" />
+        <path class="trace-pulse" d="M40 16 H440 L480 48 L520 16 H920" stroke="#FAFAFA" stroke-width="2" />
+        <circle cx="480" cy="48" r="5" fill="#FFFFFF" />
       </svg>
     </section>
 
@@ -1636,9 +1636,9 @@ Prompt: "Verify গ্রাহক Rahim Uddin, Smart NID ১৯৯৪১২৩�
           <svg class="hub-svg-layer" viewBox="0 0 1120 420" preserveAspectRatio="none" aria-hidden="true">
             <defs>
               <linearGradient id="hubPulseGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-                <stop offset="0%" stop-color="#10B981" stop-opacity="0.1" />
-                <stop offset="50%" stop-color="#34D399" stop-opacity="1" />
-                <stop offset="100%" stop-color="#38BDF8" stop-opacity="0.95" />
+                <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.1" />
+                <stop offset="50%" stop-color="#FAFAFA" stop-opacity="1" />
+                <stop offset="100%" stop-color="#A1A1AA" stop-opacity="0.95" />
               </linearGradient>
             </defs>
             <!-- Left 3 traces: Center (560,210) -> Left Column right edge (450, 72 / 210 / 348) -->
@@ -1990,9 +1990,9 @@ Prompt: "Verify গ্রাহক Rahim Uddin, Smart NID ১৯৯৪১২৩�
             <svg viewBox="0 0 360 428" preserveAspectRatio="none">
               <defs>
                 <linearGradient id="hoodBeamGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-                  <stop offset="0%" stop-color="#10B981" stop-opacity="0.15" />
-                  <stop offset="55%" stop-color="#34D399" stop-opacity="1" />
-                  <stop offset="100%" stop-color="#38BDF8" stop-opacity="0.95" />
+                  <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.15" />
+                  <stop offset="55%" stop-color="#FAFAFA" stop-opacity="1" />
+                  <stop offset="100%" stop-color="#A1A1AA" stop-opacity="0.95" />
                 </linearGradient>
               </defs>
 
@@ -2077,11 +2077,11 @@ Prompt: "Verify গ্রাহক Rahim Uddin, Smart NID ১৯৯৪১২৩�
           </div>
           <div class="bench-actions">
             <a class="bench-cta" href="#tour">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#34D399" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FAFAFA" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
               <span><small>Try Live in Browser RAM</small><strong>Web Tour Before Install</strong></span>
             </a>
             <a class="bench-cta" href="https://github.com/Saad200724/CipherGateway/raw/refs/heads/main/CipherGateway-Shield-Android-debug.apk">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#38BDF8" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#A1A1AA" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
               <span><small>Direct Native Build</small><strong>Download Android APK</strong></span>
             </a>
           </div>
@@ -2155,13 +2155,13 @@ Prompt: "Verify গ্রাহক Rahim Uddin, Smart NID ১৯৯৪১২৩�
           const p = pts[i];
           p.x = (p.x + p.vx + w) % w;
           p.y = (p.y + p.vy + h) % h;
-          ctx.fillStyle = "rgba(52, 211, 153, 0.35)";
+          ctx.fillStyle = "rgba(255, 255, 255, 0.35)";
           ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
           for (let j = i + 1; j < pts.length; j++) {
             const q = pts[j];
             const d = Math.hypot(p.x - q.x, p.y - q.y);
             if (d < 150) {
-              ctx.strokeStyle = `rgba(16, 185, 129, ${(1 - d / 150) * 0.14})`;
+              ctx.strokeStyle = `rgba(255, 255, 255, ${(1 - d / 150) * 0.14})`;
               ctx.lineWidth = 1;
               ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); ctx.stroke();
             }
@@ -2282,7 +2282,7 @@ Prompt: "Verify গ্রাহক Rahim Uddin, Smart NID ১৯৯৪১২৩�
             if (j === 0) ctx.moveTo(px, py);
             else ctx.lineTo(px, py);
           }
-          ctx.strokeStyle = i % 2 === 0 ? "rgba(52, 211, 153, 0.36)" : "rgba(56, 189, 248, 0.26)";
+          ctx.strokeStyle = i % 2 === 0 ? "rgba(250, 250, 250, 0.28)" : "rgba(161, 161, 170, 0.18)";
           ctx.stroke();
         }
         ctx.lineWidth = 0.9;
@@ -2293,7 +2293,7 @@ Prompt: "Verify গ্রাহক Rahim Uddin, Smart NID ১৯৯৪১২৩�
             if (i === 0) ctx.moveTo(px, py);
             else ctx.lineTo(px, py);
           }
-          ctx.strokeStyle = "rgba(16, 185, 129, 0.22)";
+          ctx.strokeStyle = "rgba(212, 212, 216, 0.15)";
           ctx.stroke();
         }
       }
@@ -3422,8 +3422,8 @@ Prompt: "Verify গ্রাহক Rahim Uddin, Smart NID ১৯৯৪১২৩�
             const isCyan = ridge > 0.25;
             const alpha = (0.14 + norm * 0.58).toFixed(2);
             ctx.fillStyle = isCyan
-              ? `rgba(56, 189, 248, ${alpha})`
-              : `rgba(16, 185, 129, ${alpha})`;
+              ? `rgba(161, 161, 170, ${alpha})`
+              : `rgba(250, 250, 250, ${alpha})`;
             ctx.fillText(ch, c * cell, r * cell + cell * 0.5);
           }
         }

@@ -59,18 +59,18 @@ from windows_sentinel import (
     write_png_bytes_to_clipboard,
 )
 
-BG_DARK = "#060B10"
-SURFACE = "#0D151C"
-SURFACE_ALT = "#131F2A"
-BORDER = "#1C2D3B"
-EMERALD = "#10B981"
-EMERALD_BRIGHT = "#34D399"
+BG_DARK = "#09090B"
+SURFACE = "#111113"
+SURFACE_ALT = "#18181B"
+BORDER = "#27272A"
+EMERALD = "#FFFFFF"
+EMERALD_BRIGHT = "#FAFAFA"
 DANGER = "#F43F5E"
 DANGER_BG = "#281219"
 WARN = "#F59E0B"
-TEXT_MAIN = "#F8FAFC"
-TEXT_MUTED = "#94A3B8"
-TEXT_DIM = "#64748B"
+TEXT_MAIN = "#FAFAFA"
+TEXT_MUTED = "#A1A1AA"
+TEXT_DIM = "#71717A"
 
 
 def _build_shield_image(size: int = 64) -> Image.Image:
@@ -167,7 +167,7 @@ class FloatingHudWindow(ctk.CTkToplevel):
             text="Redact Clipboard Image",
             height=30,
             fg_color=EMERALD,
-            hover_color="#059669",
+            hover_color="#E4E4E7",
             text_color=BG_DARK,
             font=("Segoe UI", 11, "bold"),
             command=self.on_redact_clip,
@@ -324,7 +324,7 @@ class CipherDesktopApp(ctk.CTk):
         ctk.CTkLabel(
             self.sidebar,
             text=f"LAN Sync: {self.lan_url.replace('http://', '')}",
-            fg_color="#102A24",
+            fg_color="#18181B",
             text_color=EMERALD_BRIGHT,
             corner_radius=8,
             font=("Consolas", 10, "bold"),
@@ -338,10 +338,10 @@ class CipherDesktopApp(ctk.CTk):
             text="Open Live Landing Tour",
             height=36,
             corner_radius=12,
-            fg_color="#102A24",
-            hover_color="#163C33",
+            fg_color="#18181B",
+            hover_color="#27272A",
             border_width=1,
-            border_color="#234A3F",
+            border_color="#27272A",
             text_color=EMERALD_BRIGHT,
             font=("Segoe UI", 12, "bold"),
             command=lambda: webbrowser.open("https://cipher-gateway.nelbox.app/#tour"),
@@ -392,7 +392,7 @@ class CipherDesktopApp(ctk.CTk):
         for k, frame in self.tabs.items():
             if k == key:
                 frame.grid(row=0, column=0, sticky="nsew")
-                self.nav_buttons[k].configure(fg_color="#112E28", text_color=EMERALD_BRIGHT)
+                self.nav_buttons[k].configure(fg_color="#18181B", text_color=EMERALD_BRIGHT)
             else:
                 frame.grid_forget()
                 self.nav_buttons[k].configure(fg_color="transparent", text_color=TEXT_MUTED)
@@ -403,7 +403,7 @@ class CipherDesktopApp(ctk.CTk):
         root = ctk.CTkScrollableFrame(self.main_area, fg_color="transparent")
 
         # Hero Card
-        hero = ctk.CTkFrame(root, fg_color=SURFACE, border_width=1, border_color="#234A3F", corner_radius=18)
+        hero = ctk.CTkFrame(root, fg_color=SURFACE, border_width=1, border_color="#27272A", corner_radius=18)
         hero.pack(fill="x", pady=(0, 12))
 
         top_row = ctk.CTkFrame(hero, fg_color="transparent")
@@ -412,7 +412,7 @@ class CipherDesktopApp(ctk.CTk):
             top_row,
             text="● WINDOWS SENTINEL ACTIVE · :8000",
             text_color=EMERALD_BRIGHT,
-            fg_color="#102A24",
+            fg_color="#18181B",
             corner_radius=12,
             padx=12,
             pady=4,
@@ -452,7 +452,7 @@ class CipherDesktopApp(ctk.CTk):
         self.kpi_chain_val.configure(text="VERIFIED (0)", font=("Consolas", 15, "bold"))
 
         # 11-Engine Active Defense Matrix Bar
-        matrix_box = ctk.CTkFrame(hero, fg_color="#080F15", border_width=1, border_color="#182734", corner_radius=12)
+        matrix_box = ctk.CTkFrame(hero, fg_color="#0D0D0F", border_width=1, border_color="#27272A", corner_radius=12)
         matrix_box.pack(fill="x", padx=18, pady=(0, 16))
         ctk.CTkLabel(
             matrix_box,
@@ -500,7 +500,7 @@ class CipherDesktopApp(ctk.CTk):
         )
         self.sw_ghost_twin.pack(fill="x", padx=18, pady=(2, 8))
 
-        hk_box = ctk.CTkFrame(ctrl, fg_color="#080F15", border_width=1, border_color="#182734", corner_radius=12)
+        hk_box = ctk.CTkFrame(ctrl, fg_color="#0D0D0F", border_width=1, border_color="#27272A", corner_radius=12)
         hk_box.pack(fill="x", padx=18, pady=(6, 16))
         ctk.CTkLabel(
             hk_box,
@@ -546,8 +546,8 @@ class CipherDesktopApp(ctk.CTk):
             prov_row,
             show="*",
             placeholder_text="Optional API Key (held strictly in volatile RAM — never logged)",
-            fg_color="#080F15",
-            border_color="#182734",
+            fg_color="#0D0D0F",
+            border_color="#27272A",
             font=("Consolas", 11.5),
         )
         self.entry_api_key.pack(side="left", expand=True, fill="x")
@@ -576,7 +576,7 @@ class CipherDesktopApp(ctk.CTk):
             ).pack(side="left", padx=(0, 6))
 
         self.txt_sandbox_in = ctk.CTkTextbox(
-            box, height=84, fg_color="#080F15", border_width=1, border_color="#182734", corner_radius=12, font=("Consolas", 12)
+            box, height=84, fg_color="#0D0D0F", border_width=1, border_color="#27272A", corner_radius=12, font=("Consolas", 12)
         )
         self.txt_sandbox_in.pack(fill="x", padx=18, pady=10)
         self.txt_sandbox_in.insert(
@@ -592,7 +592,7 @@ class CipherDesktopApp(ctk.CTk):
             height=38,
             corner_radius=12,
             fg_color=EMERALD,
-            hover_color="#059669",
+            hover_color="#E4E4E7",
             text_color=BG_DARK,
             font=("Segoe UI", 12.5, "bold"),
             command=self._run_sandbox_test,
@@ -625,7 +625,7 @@ class CipherDesktopApp(ctk.CTk):
         ).pack(side="left", expand=True, fill="x")
 
         self.txt_sandbox_out = ctk.CTkTextbox(
-            box, height=130, fg_color="#080F15", border_width=1, border_color="#182734", corner_radius=12, font=("Consolas", 11.5), text_color=TEXT_MUTED
+            box, height=130, fg_color="#0D0D0F", border_width=1, border_color="#27272A", corner_radius=12, font=("Consolas", 11.5), text_color=TEXT_MUTED
         )
         self.txt_sandbox_out.pack(fill="x", padx=18, pady=(10, 16))
         self.txt_sandbox_out.insert(
@@ -637,7 +637,7 @@ class CipherDesktopApp(ctk.CTk):
         return root
 
     def _make_kpi_tile(self, parent, col: int, label: str, color: str) -> ctk.CTkLabel:
-        tile = ctk.CTkFrame(parent, fg_color="#080F15", border_width=1, border_color="#182734", corner_radius=14)
+        tile = ctk.CTkFrame(parent, fg_color="#0D0D0F", border_width=1, border_color="#27272A", corner_radius=14)
         tile.grid(row=0, column=col, sticky="ew", padx=(0 if col == 0 else 6, 0 if col == 2 else 6))
         val_lbl = ctk.CTkLabel(tile, text="0", text_color=color, font=("Consolas", 22, "bold"), anchor="w")
         val_lbl.pack(fill="x", padx=14, pady=(10, 0))
@@ -676,7 +676,7 @@ class CipherDesktopApp(ctk.CTk):
                 height=36,
                 corner_radius=12,
                 fg_color=EMERALD,
-                hover_color="#059669",
+                hover_color="#E4E4E7",
                 text_color=BG_DARK,
                 font=("Segoe UI", 11.5, "bold"),
                 command=cmd,
@@ -707,7 +707,7 @@ class CipherDesktopApp(ctk.CTk):
         self.lbl_vision_status = ctk.CTkLabel(
             card,
             text="RapidOCR ONNX Engine Ready",
-            fg_color="#102A24",
+            fg_color="#18181B",
             text_color=EMERALD_BRIGHT,
             corner_radius=12,
             padx=12,
@@ -716,7 +716,7 @@ class CipherDesktopApp(ctk.CTk):
         )
         self.lbl_vision_status.pack(fill="x", padx=18, pady=10)
 
-        preview_frame = ctk.CTkFrame(card, fg_color="#080F15", border_width=1, border_color="#182734", corner_radius=14, height=270)
+        preview_frame = ctk.CTkFrame(card, fg_color="#0D0D0F", border_width=1, border_color="#27272A", corner_radius=14, height=270)
         preview_frame.pack(fill="x", padx=18)
         preview_frame.pack_propagate(False)
         self.lbl_img_preview = ctk.CTkLabel(preview_frame, text="Preview appears here", text_color=TEXT_DIM)
@@ -739,7 +739,7 @@ class CipherDesktopApp(ctk.CTk):
             text="Copy Safe PNG",
             height=34,
             fg_color=EMERALD,
-            hover_color="#059669",
+            hover_color="#E4E4E7",
             text_color=BG_DARK,
             font=("Segoe UI", 11.5, "bold"),
             command=self._copy_redacted_to_clipboard,
@@ -776,7 +776,7 @@ class CipherDesktopApp(ctk.CTk):
         ).pack(side="left")
 
         self.txt_vision_log = ctk.CTkTextbox(
-            card, height=130, fg_color="#080F15", border_width=1, border_color="#182734", corner_radius=12, font=("Consolas", 11.5)
+            card, height=130, fg_color="#0D0D0F", border_width=1, border_color="#27272A", corner_radius=12, font=("Consolas", 11.5)
         )
         self.txt_vision_log.pack(fill="x", padx=18, pady=(0, 16))
         self.txt_vision_log.insert(
@@ -789,7 +789,7 @@ class CipherDesktopApp(ctk.CTk):
 
     def _build_wiretap_tab(self) -> ctk.CTkScrollableFrame:
         root = ctk.CTkScrollableFrame(self.main_area, fg_color="transparent")
-        card = ctk.CTkFrame(root, fg_color=SURFACE, border_width=1, border_color="#234A3F", corner_radius=18)
+        card = ctk.CTkFrame(root, fg_color=SURFACE, border_width=1, border_color="#27272A", corner_radius=18)
         card.pack(fill="x", pady=(0, 12))
 
         self.lbl_audit_chain = ctk.CTkLabel(
@@ -804,7 +804,7 @@ class CipherDesktopApp(ctk.CTk):
         act = ctk.CTkFrame(card, fg_color="transparent")
         act.pack(fill="x", padx=18, pady=(0, 16))
         ctk.CTkButton(
-            act, text="Export HTML Audit Cert", height=36, fg_color=EMERALD, hover_color="#059669", text_color=BG_DARK, font=("Segoe UI", 12, "bold"),
+            act, text="Export HTML Audit Cert", height=36, fg_color=EMERALD, hover_color="#E4E4E7", text_color=BG_DARK, font=("Segoe UI", 12, "bold"),
             command=lambda: self._export_audit("html"),
         ).pack(side="left", padx=(0, 8))
         ctk.CTkButton(
@@ -816,7 +816,7 @@ class CipherDesktopApp(ctk.CTk):
             command=self._refresh_wiretap_view,
         ).pack(side="left", padx=(0, 8))
         ctk.CTkButton(
-            act, text="Verify SHA-256 Chain", height=36, fg_color="#102A24", hover_color="#163C33", text_color=EMERALD_BRIGHT, font=("Segoe UI", 12, "bold"),
+            act, text="Verify SHA-256 Chain", height=36, fg_color="#18181B", hover_color="#27272A", text_color=EMERALD_BRIGHT, font=("Segoe UI", 12, "bold"),
             command=self._verify_audit_chain_ui,
         ).pack(side="left", padx=(0, 8))
         ctk.CTkButton(
@@ -830,7 +830,7 @@ class CipherDesktopApp(ctk.CTk):
             feed_card, text="LIVE CLOUD WIRETAP (SANITIZED OUTBOUND STREAM)", text_color=TEXT_MUTED, font=("Consolas", 11, "bold"), anchor="w"
         ).pack(fill="x", padx=18, pady=(14, 8))
         self.txt_wiretap = ctk.CTkTextbox(
-            feed_card, height=420, fg_color="#080F15", border_width=1, border_color="#182734", corner_radius=12, font=("Consolas", 11.5)
+            feed_card, height=420, fg_color="#0D0D0F", border_width=1, border_color="#27272A", corner_radius=12, font=("Consolas", 11.5)
         )
         self.txt_wiretap.pack(fill="both", expand=True, padx=18, pady=(0, 16))
         self.txt_wiretap.insert(
@@ -855,7 +855,7 @@ class CipherDesktopApp(ctk.CTk):
             height=42,
             corner_radius=12,
             fg_color=EMERALD,
-            hover_color="#059669",
+            hover_color="#E4E4E7",
             text_color=BG_DARK,
             font=("Segoe UI", 13, "bold"),
             command=self._run_full_benchmark,
@@ -870,7 +870,7 @@ class CipherDesktopApp(ctk.CTk):
         self.bench_lat.configure(text="0.11 ms")
 
         self.txt_bench_out = ctk.CTkTextbox(
-            card, height=380, fg_color="#080F15", border_width=1, border_color="#182734", corner_radius=12, font=("Consolas", 12)
+            card, height=380, fg_color="#0D0D0F", border_width=1, border_color="#27272A", corner_radius=12, font=("Consolas", 12)
         )
         self.txt_bench_out.pack(fill="both", expand=True, padx=18, pady=(0, 16))
         self.txt_bench_out.insert(

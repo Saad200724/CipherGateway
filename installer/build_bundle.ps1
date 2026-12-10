@@ -9,11 +9,11 @@ $DownloadsDir = Join-Path $Root "docs\downloads"
 New-Item -ItemType Directory -Force -Path $Staging | Out-Null
 New-Item -ItemType Directory -Force -Path $DownloadsDir | Out-Null
 
-# 1. Package Chrome Extension ZIP
+# 1. Package Chrome Extension ZIP (read-only safe via Python zipfile)
 $ExtZipDocs = Join-Path $DownloadsDir "CipherGateway-Chrome-Extension.zip"
 $ExtZipStage = Join-Path $Staging "extension.zip"
 if (Test-Path $ExtZipDocs) { Remove-Item $ExtZipDocs -Force }
-Compress-Archive -Path "$Root\extension\*" -DestinationPath $ExtZipDocs -Force
+& "$Root\backend\venv\Scripts\python.exe" -c "import os, zipfile; z=zipfile.ZipFile(r'$ExtZipDocs','w',zipfile.ZIP_DEFLATED); [z.write(os.path.join(dp,f), os.path.relpath(os.path.join(dp,f), r'$Root\extension')) for dp,_,fs in os.walk(r'$Root\extension') for f in fs]; z.close()"
 Copy-Item $ExtZipDocs $ExtZipStage -Force
 Write-Host "[OK] Built $ExtZipDocs"
 
