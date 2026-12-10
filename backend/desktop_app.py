@@ -420,6 +420,17 @@ class CipherDesktopApp(ctk.CTk):
         )
         self.lbl_hero_badge.pack(side="left")
 
+        self.sw_master_shield = ctk.CTkSwitch(
+            top_row,
+            text="SHIELD: ON",
+            progress_color=EMERALD,
+            font=("Consolas", 11.5, "bold"),
+            text_color=EMERALD_BRIGHT,
+            command=self._toggle_master_shield,
+        )
+        self.sw_master_shield.pack(side="right", padx=(12, 0))
+        self.sw_master_shield.select()
+
         ctk.CTkLabel(
             top_row, text="0 BYTES ON DISK · RAM-ONLY", text_color=TEXT_DIM, font=("Consolas", 10)
         ).pack(side="right")
@@ -1020,6 +1031,24 @@ class CipherDesktopApp(ctk.CTk):
             self.after(0, done)
 
         threading.Thread(target=worker, daemon=True).start()
+
+    def _toggle_master_shield(self):
+        if self.sw_master_shield.get() == 1:
+            self.sw_master_shield.configure(text="SHIELD: ON", text_color=EMERALD_BRIGHT)
+            self.lbl_hero_badge.configure(text="● WINDOWS SENTINEL ACTIVE · :8000", text_color=EMERALD_BRIGHT)
+            self.sw_clipboard.select()
+            self.sw_auto_screenshot.select()
+            clipboard_guard.start()
+            self.auto_shot_guard.start()
+            self._on_sentinel_event("Master Shield: ON", False)
+        else:
+            self.sw_master_shield.configure(text="SHIELD: OFF", text_color=DANGER)
+            self.lbl_hero_badge.configure(text="○ SHIELD PAUSED · :8000", text_color=DANGER)
+            self.sw_clipboard.deselect()
+            self.sw_auto_screenshot.deselect()
+            clipboard_guard.stop()
+            self.auto_shot_guard.stop()
+            self._on_sentinel_event("Master Shield: OFF", True)
 
     def _toggle_clipboard_guard(self):
         if self.sw_clipboard.get() == 1:

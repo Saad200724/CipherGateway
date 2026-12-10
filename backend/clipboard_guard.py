@@ -6,6 +6,8 @@ OFF by default so normal developer copy-paste is never disturbed unexpectedly.
 """
 
 import ctypes
+import hashlib
+import io
 import os
 import sys
 import threading
@@ -112,6 +114,7 @@ class ClipboardGuard:
         self._thread: Optional[threading.Thread] = None
         self._stop_event = threading.Event()
         self._last_seen_text: str = ""
+        self._last_seen_img_hash: str = ""
         self._session_id: str = vault_instance.create_session()
 
     def start(self) -> Dict[str, object]:
@@ -137,11 +140,60 @@ class ClipboardGuard:
             "platform": sys.platform,
         }
 
+    def _scan_clipboard_image_once(self) -> int:
+        if sys.platform != "win32":
+            return 0
+        try:
+            from PIL import Image, ImageGrab
+            clip_obj = ImageGrab.grabclipboard()
+            pil_img = None
+            if isinstance(clip_obj, Image.Image):
+                pil_img = clip_obj
+            elif isinstance(clip_obj, list) and clip_obj:
+                p = clip_obj[0]
+                if isinstance(p, str) and os.path.isfile(p) and p.lower().endswith((".png", ".jpg", ".jpeg", ".bmp", ".webp")):
+                    pil_img = Image.open(p)
+            if pil_img is None:
+                self._last_seen_img_hash = ""
+                return 0
+            buf = io.BytesIO()
+            pil_img.convert("RGB").save(buf, format="PNG")
+            raw_bytes = buf.getvalue()
+            img_hash = hashlib.sha256(raw_bytes).hexdigest()
+            if img_hash == self._last_seen_img_hash:
+                return 0
+            self._last_seen_img_hash = img_hash
+
+            from windows_sentinel import redact_clipboard_image
+            found, msg, _orig, out_bytes, threats, dt_ms = redact_clipboard_image()
+            if found and out_bytes:
+                # Re-hash the redacted PNG written back to clipboard so we don't re-scan it
+                new_clip = ImageGrab.grabclipboard()
+                if isinstance(new_clip, Image.Image):
+                    nbuf = io.BytesIO()
+                    new_clip.convert("RGB").save(nbuf, format="PNG")
+                    self._last_seen_img_hash = hashlib.sha256(nbuf.getvalue()).hexdigest()
+                count = max(1, len(threats))
+                self.shielded_count += count
+                self.last_sanitized_at = time.strftime("%H:%M:%S")
+                telemetry_hub.record_event_sync(
+                    "CLIPBOARD_IMAGE_SHIELDED",
+                    {"mask_count": count, "threats": threats, "channel": "DESKTOP_CLIPBOARD_IMAGE"},
+                    dt_ms,
+                )
+                return count
+        except Exception:
+            pass
+        return 0
+
     def scan_once(self) -> int:
-        """Performs a single non-blocking clipboard check & sanitization cycle."""
+        """Performs a single non-blocking clipboard check & sanitization cycle (text + images)."""
         cur = _read_clipboard_text()
-        if not cur or cur == self._last_seen_text or "{{CIPHER_" in cur or vault_instance.is_active_token(cur):
-            self._last_seen_text = cur or ""
+        if not cur:
+            self._last_seen_text = ""
+            return self._scan_clipboard_image_once()
+        if cur == self._last_seen_text or "{{CIPHER_" in cur or vault_instance.is_active_token(cur):
+            self._last_seen_text = cur
             return 0
         threats = detect_all_threats(cur)
         if not threats:

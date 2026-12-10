@@ -231,6 +231,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         binding.swMasterShield.isChecked = prefs.shieldEnabled
+        binding.swMasterShield.text = if (prefs.shieldEnabled) "SHIELD: ON " else "SHIELD: OFF "
         binding.swAutoImageGuard.isChecked = prefs.autoImageGuard
         binding.swGuardAllApps.isChecked = prefs.guardAllApps
         binding.swClipboardGuard.isChecked = prefs.clipboardGuardEnabled
@@ -242,6 +243,7 @@ class MainActivity : AppCompatActivity() {
 
         binding.swMasterShield.setOnCheckedChangeListener { _, checked ->
             prefs.shieldEnabled = checked
+            binding.swMasterShield.text = if (checked) "SHIELD: ON " else "SHIELD: OFF "
             startOrSyncSentinelService(FloatingHudService.ACTION_SYNC_CONFIG)
         }
         binding.swGhostTwinMode.setOnCheckedChangeListener { _, checked ->
