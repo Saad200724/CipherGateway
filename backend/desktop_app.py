@@ -56,6 +56,7 @@ from windows_sentinel import (
     get_foreground_app_label,
     redact_clipboard_image,
     set_active_mask_mode,
+    set_master_shield_active,
     write_png_bytes_to_clipboard,
 )
 
@@ -94,7 +95,7 @@ def _build_shield_image(size: int = 64) -> Image.Image:
         (s * 0.14, s * 0.52),
         (s * 0.14, s * 0.22),
     ]
-    draw.polygon(outer, fill=(16, 185, 129, 255))
+    draw.polygon(outer, fill=(250, 250, 250, 255))
     inner = [
         (s * 0.50, s * 0.18),
         (s * 0.76, s * 0.28),
@@ -103,10 +104,10 @@ def _build_shield_image(size: int = 64) -> Image.Image:
         (s * 0.24, s * 0.50),
         (s * 0.24, s * 0.28),
     ]
-    draw.polygon(inner, fill=(6, 11, 16, 255))
+    draw.polygon(inner, fill=(18, 18, 20, 255))
     draw.line(
         [(s * 0.36, s * 0.51), (s * 0.46, s * 0.62), (s * 0.66, s * 0.38)],
-        fill=(52, 211, 153, 255),
+        fill=(250, 250, 250, 255),
         width=max(3, size // 12),
     )
     return img
@@ -131,7 +132,7 @@ class FloatingHudWindow(ctk.CTkToplevel):
         self.geometry(f"+{sw - 310}+24")
 
         self.pill = ctk.CTkFrame(
-            self, fg_color="#0D151C", border_width=1, border_color=EMERALD, corner_radius=16
+            self, fg_color="#111113", border_width=1, border_color=EMERALD, corner_radius=16
         )
         self.pill.pack(fill="both", expand=True)
 
@@ -151,7 +152,7 @@ class FloatingHudWindow(ctk.CTkToplevel):
             width=28,
             height=26,
             fg_color=SURFACE_ALT,
-            hover_color="#1D2E3E",
+            hover_color="#27272A",
             text_color=TEXT_MAIN,
             corner_radius=10,
             command=self._toggle_drawer,
@@ -159,7 +160,7 @@ class FloatingHudWindow(ctk.CTkToplevel):
         self.btn_toggle.pack(side="right", padx=(0, 6), pady=4)
 
         self.drawer = ctk.CTkFrame(
-            self, fg_color="#0A1219", border_width=1, border_color=BORDER, corner_radius=12
+            self, fg_color="#111113", border_width=1, border_color=BORDER, corner_radius=12
         )
 
         ctk.CTkButton(
@@ -178,7 +179,7 @@ class FloatingHudWindow(ctk.CTkToplevel):
             text="Open Desktop Shield",
             height=30,
             fg_color=SURFACE_ALT,
-            hover_color="#1D2E3E",
+            hover_color="#27272A",
             text_color=TEXT_MAIN,
             font=("Segoe UI", 11),
             command=self.on_open_main,
@@ -353,7 +354,7 @@ class CipherDesktopApp(ctk.CTk):
             height=36,
             corner_radius=12,
             fg_color=SURFACE_ALT,
-            hover_color="#1D2E3E",
+            hover_color="#27272A",
             border_width=1,
             border_color=BORDER,
             text_color=TEXT_MAIN,
@@ -455,7 +456,7 @@ class CipherDesktopApp(ctk.CTk):
         kpi_row2.pack(fill="x", padx=18, pady=(0, 12))
         kpi_row2.grid_columnconfigure((0, 1, 2), weight=1)
 
-        self.kpi_saved_val = self._make_kpi_tile(kpi_row2, 0, "Total Shielded Reqs", "#34D399")
+        self.kpi_saved_val = self._make_kpi_tile(kpi_row2, 0, "Total Shielded Reqs", "#FAFAFA")
         self.kpi_latency_val = self._make_kpi_tile(kpi_row2, 1, "Avg Latency", EMERALD_BRIGHT)
         self.kpi_chain_val = self._make_kpi_tile(kpi_row2, 2, "SHA-256 Chain", TEXT_MAIN)
         self.kpi_saved_val.configure(text="0 reqs", font=("Consolas", 15, "bold"))
@@ -550,7 +551,7 @@ class CipherDesktopApp(ctk.CTk):
             ],
             width=260,
             fg_color=SURFACE_ALT,
-            button_color="#1D2E3E",
+            button_color="#27272A",
             text_color=TEXT_MAIN,
             font=("Segoe UI", 12, "bold"),
         )
@@ -582,7 +583,7 @@ class CipherDesktopApp(ctk.CTk):
                 height=30,
                 corner_radius=15,
                 fg_color=DANGER_BG if is_atk else SURFACE_ALT,
-                hover_color="#4C1D24" if is_atk else "#1D2E3E",
+                hover_color="#4C1D24" if is_atk else "#27272A",
                 border_width=1,
                 border_color="#6E2034" if is_atk else BORDER,
                 text_color="#FDA4AF" if is_atk else TEXT_MAIN,
@@ -618,7 +619,7 @@ class CipherDesktopApp(ctk.CTk):
             height=38,
             corner_radius=12,
             fg_color=SURFACE_ALT,
-            hover_color="#1D2E3E",
+            hover_color="#27272A",
             border_width=1,
             border_color=BORDER,
             text_color=EMERALD_BRIGHT,
@@ -713,7 +714,7 @@ class CipherDesktopApp(ctk.CTk):
                 height=30,
                 corner_radius=10,
                 fg_color=SURFACE_ALT,
-                hover_color="#1D2E3E",
+                hover_color="#27272A",
                 text_color=TEXT_MUTED,
                 font=("Segoe UI", 11),
                 command=cmd,
@@ -744,7 +745,7 @@ class CipherDesktopApp(ctk.CTk):
             text="Flip Raw / Safe",
             height=34,
             fg_color=SURFACE_ALT,
-            hover_color="#1D2E3E",
+            hover_color="#27272A",
             text_color=TEXT_MAIN,
             font=("Segoe UI", 11.5, "bold"),
             command=self._flip_vision_preview,
@@ -764,7 +765,7 @@ class CipherDesktopApp(ctk.CTk):
             text="Save Safe PNG",
             height=34,
             fg_color=SURFACE_ALT,
-            hover_color="#1D2E3E",
+            hover_color="#27272A",
             text_color=EMERALD_BRIGHT,
             font=("Segoe UI", 11.5, "bold"),
             command=self._save_redacted_png,
@@ -774,7 +775,7 @@ class CipherDesktopApp(ctk.CTk):
             text="Save Safe PDF",
             height=34,
             fg_color=SURFACE_ALT,
-            hover_color="#1D2E3E",
+            hover_color="#27272A",
             text_color=EMERALD_BRIGHT,
             font=("Segoe UI", 11.5, "bold"),
             command=self._save_redacted_pdf,
@@ -784,7 +785,7 @@ class CipherDesktopApp(ctk.CTk):
             text="Save Clean File",
             height=34,
             fg_color=SURFACE_ALT,
-            hover_color="#1D2E3E",
+            hover_color="#27272A",
             text_color=EMERALD_BRIGHT,
             font=("Segoe UI", 11.5, "bold"),
             command=self._save_sanitized_text_file,
@@ -823,11 +824,11 @@ class CipherDesktopApp(ctk.CTk):
             command=lambda: self._export_audit("html"),
         ).pack(side="left", padx=(0, 8))
         ctk.CTkButton(
-            act, text="Export JSON Ledger", height=36, fg_color=SURFACE_ALT, hover_color="#1D2E3E", text_color=TEXT_MAIN, font=("Segoe UI", 12, "bold"),
+            act, text="Export JSON Ledger", height=36, fg_color=SURFACE_ALT, hover_color="#27272A", text_color=TEXT_MAIN, font=("Segoe UI", 12, "bold"),
             command=lambda: self._export_audit("json"),
         ).pack(side="left", padx=(0, 8))
         ctk.CTkButton(
-            act, text="Refresh Wiretap", height=36, fg_color=SURFACE_ALT, hover_color="#1D2E3E", text_color=TEXT_MAIN, font=("Segoe UI", 12),
+            act, text="Refresh Wiretap", height=36, fg_color=SURFACE_ALT, hover_color="#27272A", text_color=TEXT_MAIN, font=("Segoe UI", 12),
             command=self._refresh_wiretap_view,
         ).pack(side="left", padx=(0, 8))
         ctk.CTkButton(
@@ -861,12 +862,12 @@ class CipherDesktopApp(ctk.CTk):
         card.pack(fill="both", expand=True)
 
         ctk.CTkLabel(
-            card, text="82-CASE DESKTOP BENCHMARK (EN + বাংলা + VISION + PDF)", text_color=EMERALD_BRIGHT, font=("Consolas", 12, "bold"), anchor="w"
+            card, text="88-CASE DESKTOP BENCHMARK (82 TEXT + 6 VISION/PDF)", text_color=EMERALD_BRIGHT, font=("Consolas", 12, "bold"), anchor="w"
         ).pack(fill="x", padx=18, pady=(16, 10))
 
         ctk.CTkButton(
             card,
-            text="Run Full Benchmark (78 Text + Vision QR/EXIF + PDF) on This PC",
+            text="Run Full Benchmark (82 Text + Vision QR/EXIF + PDF) on This PC",
             height=42,
             corner_radius=12,
             fg_color=EMERALD,
@@ -1034,6 +1035,7 @@ class CipherDesktopApp(ctk.CTk):
 
     def _toggle_master_shield(self):
         if self.sw_master_shield.get() == 1:
+            set_master_shield_active(True)
             self.sw_master_shield.configure(text="SHIELD: ON", text_color=EMERALD_BRIGHT)
             self.lbl_hero_badge.configure(text="● WINDOWS SENTINEL ACTIVE · :8000", text_color=EMERALD_BRIGHT)
             self.sw_clipboard.select()
@@ -1042,6 +1044,7 @@ class CipherDesktopApp(ctk.CTk):
             self.auto_shot_guard.start()
             self._on_sentinel_event("Master Shield: ON", False)
         else:
+            set_master_shield_active(False)
             self.sw_master_shield.configure(text="SHIELD: OFF", text_color=DANGER)
             self.lbl_hero_badge.configure(text="○ SHIELD PAUSED · :8000", text_color=DANGER)
             self.sw_clipboard.deselect()
@@ -1369,7 +1372,7 @@ class CipherDesktopApp(ctk.CTk):
 
     def _run_full_benchmark(self):
         self.txt_bench_out.delete("1.0", "end")
-        self.txt_bench_out.insert("1.0", "Running 72-case Benchmark (68 Text + 4 ONNX Vision)...\n")
+        self.txt_bench_out.insert("1.0", "Running 88-case Benchmark (82 Text + 6 ONNX Vision/PDF)...\n")
 
         def worker():
             from benchmark import run_benchmark

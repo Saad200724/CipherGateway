@@ -172,10 +172,10 @@
       toast.style.boxShadow = "0 10px 32px rgba(244, 63, 94, 0.25)";
       toast.innerHTML = `<span style="font-size: 15px;">🚨</span> <span>${message}</span>`;
     } else if (type === "success" || type === "shield") {
-      toast.style.backgroundColor = "rgba(4, 28, 29, 0.94)";
-      toast.style.borderColor = "#10B981";
+      toast.style.backgroundColor = "rgba(17, 17, 19, 0.95)";
+      toast.style.borderColor = "#FAFAFA";
       toast.style.color = "#FAFAFA";
-      toast.style.boxShadow = "0 10px 32px rgba(16, 185, 129, 0.25)";
+      toast.style.boxShadow = "0 10px 32px rgba(0, 0, 0, 0.65)";
       toast.innerHTML = `<span style="font-size: 15px;">🛡️</span> <span>${message}</span>`;
     } else if (type === "warn") {
       toast.style.backgroundColor = "rgba(33, 21, 5, 0.94)";
@@ -184,10 +184,10 @@
       toast.style.boxShadow = "0 10px 32px rgba(245, 158, 11, 0.25)";
       toast.innerHTML = `<span style="font-size: 15px;">⚠️</span> <span>${message}</span>`;
     } else {
-      toast.style.backgroundColor = "rgba(8, 38, 33, 0.94)";
+      toast.style.backgroundColor = "rgba(17, 17, 19, 0.95)";
       toast.style.borderColor = "#3F3F46";
       toast.style.color = "#FAFAFA";
-      toast.style.boxShadow = "0 10px 32px rgba(35, 83, 71, 0.25)";
+      toast.style.boxShadow = "0 10px 32px rgba(0, 0, 0, 0.65)";
       toast.innerHTML = `<span style="font-size: 15px;">🔒</span> <span>${message}</span>`;
     }
 
@@ -226,7 +226,7 @@
       gap: 8px;
       padding: 7px 14px;
       border-radius: 9999px;
-      background: rgba(5, 31, 32, 0.88);
+      background: rgba(9, 9, 11, 0.92);
       border: 1px solid #27272A;
       box-shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
       backdrop-filter: blur(10px);
@@ -237,10 +237,10 @@
     `;
 
     badge.innerHTML = `
-      <div id="cg-hud-dot" style="width: 8px; height: 8px; border-radius: 50%; background: #10B981; box-shadow: 0 0 6px #10B981;"></div>
+      <div id="cg-hud-dot" style="width: 8px; height: 8px; border-radius: 50%; background: #FFFFFF; box-shadow: 0 0 6px #FFFFFF;"></div>
       <span id="cg-hud-brand" style="font-size: 11px; font-weight: 700; color: #FAFAFA; letter-spacing: -0.2px;">CipherGateway</span>
       <span id="cg-hud-count" style="font-size: 10px; font-weight: 600; color: #A1A1AA; background: #18181B; padding: 2px 6px; border-radius: 6px; border: 1px solid #3F3F46;">Active</span>
-      <button id="cg-hud-demask" title="Restore masked AI replies in RAM" style="font-size:10px;font-weight:700;color:#6EE7B7;background:#0F3D34;border:1px solid #10B981;border-radius:6px;padding:2px 6px;cursor:pointer;">De-Mask</button>
+      <button id="cg-hud-demask" title="Restore masked AI replies in RAM" style="font-size:10px;font-weight:700;color:#09090B;background:#FAFAFA;border:1px solid #FFFFFF;border-radius:6px;padding:2px 6px;cursor:pointer;">De-Mask</button>
       <button id="cg-hud-wipe" title="Wipe RAM Vault" style="font-size:10px;font-weight:700;color:#FDA4AF;background:#3B0D16;border:1px solid #F43F5E;border-radius:6px;padding:2px 6px;cursor:pointer;">Wipe</button>
     `;
 
@@ -270,9 +270,7 @@
         showToast("CipherGateway: RAM Token Vault wiped cleanly.", "warn", 2200);
         return;
       }
-      fetch("http://127.0.0.1:8000/health")
-        .then((r) => window.open(r.ok ? "http://127.0.0.1:8000/" : "https://cipher-gateway.nelbox.app/", "_blank"))
-        .catch(() => window.open("https://cipher-gateway.nelbox.app/", "_blank"));
+      window.open("https://cipher-gateway.nelbox.app/#tour", "_blank");
     });
 
     document.body.appendChild(badge);
@@ -291,8 +289,8 @@
       if (count) count.textContent = "Disabled";
     } else {
       if (dot) {
-        dot.style.background = "#10B981";
-        dot.style.boxShadow = "0 0 6px #10B981";
+        dot.style.background = "#FFFFFF";
+        dot.style.boxShadow = "0 0 6px #FFFFFF";
       }
       const tokenCount = Object.keys(tabTokenVault).length;
       if (count) count.textContent = tokenCount > 0 ? `${tokenCount} Protected` : "Active";
@@ -569,8 +567,6 @@
 
     const originalText = getInputValue(input);
     if (!originalText || !originalText.trim()) return;
-
-    if (originalText.includes("{{CIPHER_")) return;
 
     e.preventDefault();
     e.stopImmediatePropagation();

@@ -308,6 +308,132 @@ class TestCipherGatewayE2E(unittest.TestCase):
                 proc = subprocess.run([node_bin, "--check", str(ext_dir / js_name)], capture_output=True, text=True)
                 self.assertEqual(proc.returncode, 0, f"Syntax check failed for {js_name}: {proc.stderr}")
 
+    def test_smart_url_path_and_generic_email_precision(self):
+        # 1. Normal web URLs, file paths, and generic support emails must pass through untouched
+        for safe_prompt in (
+            "Check commit https://github.com/Saad200724/CipherGateway/commit/4586010ab12cd today",
+            r"Open screenshot C:\Users\User\Desktop\CipherGateway\demo_kit\sample_clean_slide.png please",
+            "Reach out to support@openai.com or noreply@github.com for docs.",
+        ):
+            r = self.client.post("/api/process", json={"prompt": safe_prompt})
+            self.assertEqual(r.status_code, 200)
+            self.assertEqual(r.json()["masking_count"], 0, f"False positive masking on: {safe_prompt}")
+
+        # 2. Corporate emails, DB credentials, and URLs with ?token= MUST still be masked
+        for secret_prompt in (
+            "Send report to finance.lead@acme-corp.io",
+            "Connect postgresql://admin:S3cr3tP4ss!@db.internal:5432/prod",
+            "Callback https://api.service.io/cb?token=sk-proj-abc123456789012345",
+        ):
+            r = self.client.post("/api/process", json={"prompt": secret_prompt})
+            self.assertEqual(r.status_code, 200)
+            self.assertGreaterEqual(r.json()["masking_count"], 1, f"Missed secret in: {secret_prompt}")
+
+    def test_b2b_token_lifecycle_ghost_mode_and_middleware(self):
+        # 1. Issue B2B tenant token
+        r_tok = self.client.post("/api/b2b/tokens", json={"company": "DhakaBank QA", "tier": "pro"})
+        self.assertEqual(r_tok.status_code, 200)
+        tok = r_tok.json()["token"]
+        self.assertTrue(tok.startswith("cg_live_"))
+
+        # 2. Invalid token -> HTTP 401
+        r_bad = self.client.post(
+            "/api/b2b/shield",
+            headers={"X-Cipher-Token": "cg_live_invalid"},
+            json={"prompt": "NID 1994123456789", "ghost_mode": True},
+        )
+        self.assertEqual(r_bad.status_code, 401)
+
+        # 3. Valid B2B shield with Ghost Twin mode enabled
+        raw_prompt = "Verify Smart NID 1994123456789, phone 01711223344, and key sk-proj-912837498172348123049812034812304918234"
+        r_ok = self.client.post(
+            "/api/b2b/shield",
+            headers={"X-Cipher-Token": tok},
+            json={"prompt": raw_prompt, "provider": "openai", "ghost_mode": True},
+        )
+        self.assertEqual(r_ok.status_code, 200)
+        d_ok = r_ok.json()
+        self.assertEqual(d_ok["status"], "SHIELDED")
+        self.assertGreaterEqual(d_ok["mask_count"], 3)
+        self.assertNotIn("1994123456789", d_ok["sanitized_prompt"])
+        self.assertNotIn("01711223344", d_ok["sanitized_prompt"])
+        self.assertNotIn("{{CIPHER_", d_ok["sanitized_prompt"])
+
+        # 4. B2B 2-way demask endpoint restores originals
+        r_dm = self.client.post(
+            "/api/b2b/demask",
+            headers={"X-Cipher-Token": tok},
+            json={"text": d_ok["sanitized_prompt"], "session_id": d_ok["session_id"]},
+        )
+        self.assertEqual(r_dm.status_code, 200)
+        self.assertEqual(r_dm.json()["demasked_text"], raw_prompt)
+
+        # 5. Token listing reflects updated count
+        r_list = self.client.get("/api/b2b/tokens")
+        self.assertEqual(r_list.status_code, 200)
+        self.assertTrue(any(t["company"] == "DhakaBank QA" and t["requests_shielded"] >= 1 for t in r_list.json()["tokens"]))
+
+        # 6. CipherGatewayMiddleware accepts token & ghost_mode matching web snippet
+        from fastapi import FastAPI
+        from fastapi.testclient import TestClient as FastTestClient
+        from ciphergateway_sdk import CipherGatewayMiddleware
+
+        demo_app = FastAPI()
+        demo_app.add_middleware(CipherGatewayMiddleware, token=tok, ghost_mode=True)
+
+        @demo_app.post("/ask")
+        async def _ask(body: dict):
+            return {"received_prompt": body.get("prompt", "")}
+
+        mc = FastTestClient(demo_app)
+        mr = mc.post("/ask", json={"prompt": "Customer NID 1994123456789 and 01711223344"})
+        self.assertEqual(mr.status_code, 200)
+        self.assertNotIn("1994123456789", mr.json()["received_prompt"])
+        self.assertNotIn("01711223344", mr.json()["received_prompt"])
+        self.assertNotIn("{{CIPHER_", mr.json()["received_prompt"])
+
+    def test_extension_edge_engine_precision_and_no_port8000_popups(self):
+        ext_dir = Path(__file__).resolve().parents[1] / "extension"
+        popup_js = (ext_dir / "popup.js").read_text(encoding="utf-8")
+        content_js = (ext_dir / "content.js").read_text(encoding="utf-8")
+        self.assertNotIn('chrome.tabs.create({ url: localNodeOnline ? "http://127.0.0.1:8000/"', popup_js)
+        self.assertNotIn('window.open(r.ok ? "http://127.0.0.1:8000/"', content_js)
+        self.assertIn("https://cipher-gateway.nelbox.app/#tour", popup_js)
+        self.assertIn("https://cipher-gateway.nelbox.app/#tour", content_js)
+
+        node_bin = shutil.which("node")
+        if node_bin:
+            bg_path = str(ext_dir / "background.js").replace("\\", "\\\\")
+            script = f"""
+const fs = require('fs');
+const vm = require('vm');
+const code = fs.readFileSync('{bg_path}', 'utf8');
+const ctx = {{
+  console, URL, Map, Set, RegExp, Math, Number, String, Array, Object,
+  atob: (b) => Buffer.from(b, 'base64').toString('binary'),
+  btoa: (s) => Buffer.from(s, 'binary').toString('base64'),
+  performance: {{ now: () => Date.now() }},
+  chrome: {{ runtime: {{ onMessage: {{ addListener: () => {{}} }} }} }},
+  fetch: () => Promise.reject(new Error('offline')),
+}};
+vm.runInNewContext(code, ctx);
+const safe = [
+  'https://github.com/Saad200724/CipherGateway/commit/4586010ab12cd',
+  'C:\\\\Users\\\\User\\\\Desktop\\\\test.png',
+  'support@openai.com'
+];
+for (const s of safe) {{
+  const r = ctx.tokenizePromptLocal(s);
+  if (r.masking_count !== 0) throw new Error('False positive in Edge DLP on: ' + s);
+}}
+const sec = ctx.tokenizePromptLocal('Email finance.lead@acme-corp.io NID 1994123456789 বিকাশ পিন ৪৫৮৯');
+if (sec.masking_count < 3) throw new Error('Missed threats in Edge DLP: ' + JSON.stringify(sec));
+console.log('EXT_EDGE_PRECISION_OK');
+"""
+            proc = subprocess.run([node_bin, "-e", script], capture_output=True, text=True)
+            self.assertEqual(proc.returncode, 0, f"Extension Edge check failed: {proc.stderr or proc.stdout}")
+            self.assertIn("EXT_EDGE_PRECISION_OK", proc.stdout)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -33,21 +33,23 @@ flowchart LR
 
 ## Measured Benchmark Performance (`backend/benchmark.py`)
 
-Evaluated locally on our curated **72-case benchmark suite** (`backend/benchmark.py`: 68 labeled text cases across credentials, cards, BD PII, Fintech KYC, NLP, entropy, obfuscated injections, and 12 clean negative baselines + 4 vision scenarios):
+Evaluated locally on our curated **88-case benchmark suite** (`backend/benchmark.py`: 82 labeled text cases across credentials, cards, EN + বাংলা (`০-৯`) + Banglish PII, Fintech KYC, NLP, entropy, obfuscated injections, and 18 clean negative baselines including normal URLs, file paths & support emails + 6 vision/PDF scenarios):
 
 | Metric | Measured Result | Scope / Notes |
 | :--- | :--- | :--- |
-| **Text DLP Precision** | **100.0%** (`TP=53, FP=0`) | Curated suite across credentials, cards, PII, Fintech KYC, NLP, entropy |
-| **Text DLP Recall** | **100.0%** (`FN=0`) | Across all 53 seeded text threat entities |
+| **Text DLP Precision** | **100.0%** (`TP=59, FP=0`) | Curated 82-case suite across credentials, cards, Bangla/EN PII, Fintech KYC, NLP, entropy |
+| **Text DLP Recall** | **100.0%** (`FN=0`) | Across all 59 seeded text threat entities |
 | **Text DLP F1-Score** | **100.0%** | — |
-| **Clean Baseline FPR** | **0.0%** (`12/12` clean) | Code snippets, TLS docs, versions, public IPs, non-name nouns |
-| **Injection Shield Recall** | **100.0%** (`FP=0`) | 8 attack patterns (incl. Base64 & zero-width obfuscation) vs 12 clean baselines |
-| **Vault Round-Trip Accuracy** | **48 / 48** | Mask $\rightarrow$ LLM token preserve $\rightarrow$ exact RAM demask |
-| **Text Pipeline Latency (P50 / P95)** | **0.106 ms / 0.208 ms** | Full detection + tokenization + demask in Python |
-| **Credit Card Optical Redaction** | **PASS (`2350.6 ms`)** | Synthetic card PNG: detected & black-boxed `CREDIT_CARD`, `CARD_EXPIRATION` |
-| **Screenshot Secret/PII/IP Redact** | **PASS (`5866.02 ms`)** | `.env`/terminal screenshot PNG: black-boxed OpenAI key, DB URI, RFC1918 IP, email |
-| **Clean Presentation Slide** | **PASS (`600.13 ms`)** | Warm RapidOCR ONNX: `0` false-positive redactions |
-| **Explicit Policy Quarantine** | **PASS (`587.8 ms`)** | Triggered hard quarantine before external transmission |
+| **Clean Baseline FPR** | **0.0%** (`18/18` clean) | Normal URLs, file paths, generic support emails, TLS/SQL/React snippets |
+| **Injection Shield Recall** | **100.0%** (`FP=0`) | EN, Bangla, Banglish, Base64 & zero-width obfuscation attacks vs 18 clean baselines |
+| **Vault Round-Trip Accuracy** | **54 / 54** | Mask $\rightarrow$ LLM token/Ghost Twin preserve $\rightarrow$ exact RAM demask |
+| **Text Pipeline Latency (P50 / P95)** | **0.17 ms / 0.271 ms** | Full detection + tokenization + demask in Python |
+| **Credit Card Optical Redaction** | **PASS (`~2.4s`)** | Synthetic card PNG: detected & black-boxed `CREDIT_CARD`, `CARD_EXPIRATION` |
+| **Screenshot Secret/PII/IP Redact** | **PASS (`~5.7s`)** | `.env`/terminal screenshot PNG: black-boxed OpenAI key, DB URI, RFC1918 IP, email |
+| **Clean Presentation Slide** | **PASS (`0.65s`)** | Warm RapidOCR ONNX: `0` false-positive redactions |
+| **Smart NID QR + EXIF GPS Strip** | **PASS (`~1.8s`)** | Black-boxes NID, 21x21 QR Code & strips camera EXIF GPS Tag `34853` |
+| **Confidential PDF Redactor** | **PASS (`1p / 9 boxes`)** | In-memory multi-page PDF page rendering + visual black-boxing |
+| **Explicit Policy Quarantine** | **PASS (`~0.57s`)** | Triggered hard `HTTP 403` quarantine before external transmission |
 
 *Reproduce these numbers anytime by running:*
 ```bash
@@ -64,35 +66,43 @@ backend\venv\Scripts\python.exe backend\benchmark.py
 
 ---
 
-## Quick Start (1-Click Windows Launch & Cross-Platform Setup)
+## Live Web App, 1-Click Downloads & Quick Start
 
-### Option A: 1-Click Windows Launch
-1. Double-click **`start_ciphergateway.bat`** (or run it from terminal).
-2. It verifies/creates `backend\venv`, starts the FastAPI node on `http://127.0.0.1:8000`, and opens the **Enterprise SOC & Optical Vision Lab Dashboard**.
+- **Zero-Setup Web App & Live Browser Tour:** [https://cipher-gateway.nelbox.app/](https://cipher-gateway.nelbox.app/) (runs 100% in browser volatile RAM — test prompts, Ghost Twins, Tesseract OCR, jsQR, EXIF GPS strip, `.docx`/`.xlsx`/`.pdf` redaction, SHA-256 tamper proof, and B2B SDK before installing)
+- **Windows 10/11 1-Click Setup Bundle:** [Download `CipherGateway-Setup-Windows.exe`](https://github.com/Saad200724/CipherGateway/releases/latest/download/CipherGateway-Setup-Windows.exe) (installs native Monochrome Desktop Sentinel `.exe`, Clipboard & `Win+Shift+S` Auto-Guard, Global Hotkeys, and auto-loads Chrome/Edge/Brave Extension 2.0)
+- **Android Native Shield App (API 23+):** [Download `CipherGateway-Shield-Android-debug.apk`](https://github.com/Saad200724/CipherGateway/releases/latest/download/CipherGateway-Shield-Android-debug.apk)
+- **Chrome MV3 Extension Only:** [Download `CipherGateway-Chrome-Extension.zip`](https://cipher-gateway.nelbox.app/downloads/CipherGateway-Chrome-Extension.zip)
 
-### Option B: Manual Setup (Windows / macOS / Linux)
+### Option A: 1-Click Windows Native Launch
+1. Run **`CipherGateway-Setup-Windows.exe`** (or `CipherGateway-Shield-Windows.exe` / `start_ciphergateway.bat`).
+2. The native Windows Sentinel starts on `http://127.0.0.1:8000` (headless JSON engine) with a tray icon, always-on-top Cyber-HUD, Clipboard Guard, `Win+Shift+S` screenshot auto-redactor, and 4 interactive tabs (`Guard Hub`, `Vision & Files`, `Wiretap & Audit`, `Benchmark`).
+
+### Option B: Manual Backend Setup (Windows / macOS / Linux)
 ```bash
 cd backend
 python -m venv venv
 # Windows: venv\Scripts\activate
 # macOS/Linux: source venv/bin/activate
 pip install -r requirements.txt
+python desktop_app.py
+# Or headless API-only node:
 python -m uvicorn main:app --host 127.0.0.1 --port 8000
 ```
 
-### Load the Chrome MV3 Extension
+### Load the Chrome MV3 Extension (Protects 7 AI Platforms)
+Supported sites: **ChatGPT**, **Google Gemini**, **Claude**, **DeepSeek**, **Perplexity**, **Grok**, and **Microsoft Copilot**.
 1. Open Chrome and navigate to `chrome://extensions/`.
 2. Enable **Developer mode** (top right).
-3. Click **Load unpacked** and select the `extension/` folder.
-4. Open [https://chatgpt.com](https://chatgpt.com) or [https://gemini.google.com](https://gemini.google.com) and test sensitive text prompts or card image uploads.
+3. Click **Load unpacked** and select the `extension/` folder (or use the `<Browser> (CipherGateway Protected)` shortcut created by `CipherGateway-Setup-Windows.exe`).
 
 ---
 
-## Interactive Web SOC Dashboard & Vision Lab
-Visit `http://127.0.0.1:8000/` when the server is running:
-- **Quad-Stage Context Inspector:** Watch Stage 1 (Raw Ingress) $\rightarrow$ Stage 2 (Tokenized Cloud-Safe Prompt) $\rightarrow$ Stage 3 (AI Raw Reply) $\rightarrow$ Stage 4 (De-masked Output) + Shannon Entropy meter.
-- **1-Click Optical Vision DLP & Card Redaction Lab:** Click **"1-Click Test Sample Credit Card"** (or upload any card/ID/slide) to compare the raw input side-by-side with the black-boxed in-memory PNG output.
-- **Live SOC Event Bus:** Real-time WebSocket stream at `/ws/telemetry`.
+## B2B Enterprise Gateway (`cg_live_...`) & 1-Line SDK
+Visit [https://cipher-gateway.nelbox.app/#tour](https://cipher-gateway.nelbox.app/#tour) (**Tab 05 · B2B API & SDK**) or integrate in 1 line:
+- `POST /api/b2b/tokens` — Issue tenant `cg_live_...` API tokens with tier quotas (`free`, `pro`, `enterprise`).
+- `POST /api/b2b/shield` — Sanitize payloads (`mask_mode`: `"token"` or `"synthetic"` Ghost Twins) before Cloud LLM egress.
+- `POST /api/b2b/demask` — Restore original secrets in RAM for authorized tenant callers.
+- `CipherGatewayMiddleware(app, token="cg_live_...", ghost_mode=True)` — 1-line FastAPI ASGI middleware in [backend/ciphergateway_sdk.py](file:///c:/Users/User/Desktop/CipherGateway/backend/ciphergateway_sdk.py).
 
 ---
 

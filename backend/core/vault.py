@@ -148,7 +148,7 @@ class EphemeralVault:
             self.create_session(session_id)
             
         session_data = self._vault[session_id]
-        use_synthetic = (mode or "token").strip().lower() == "synthetic"
+        use_synthetic = (mode or "token").strip().lower() in ("synthetic", "ghost")
         protected_spans = self.active_tokens_spans(text)
         
         # Normalize start and end positions for all entities before sorting

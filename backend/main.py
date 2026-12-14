@@ -597,6 +597,7 @@ async def root():
         "engine_mode": hw["mode"],
         "api_docs": "/docs",
         "b2b_shield": "/api/b2b/shield",
+        "b2b_demask": "/api/b2b/demask",
         "b2b_tokens": "/api/b2b/tokens",
     }
 
@@ -699,11 +700,11 @@ async def b2b_shield_endpoint(
     res = await process_prompt_alias(
         ProcessPromptBody(
             prompt=body.prompt,
-            mask_mode="ghost" if body.ghost_mode else "token",
+            mask_mode="synthetic" if body.ghost_mode else "token",
         )
     )
     latency_ms = round((time.perf_counter() - start_time) * 1000, 2)
-    mask_count = int(res.get("mask_count") or len(res.get("token_map") or {}))
+    mask_count = int(res.get("masking_count") or 0)
     tenant["requests_shielded"] += 1
     tenant["secrets_masked"] += mask_count
 
@@ -719,6 +720,44 @@ async def b2b_shield_endpoint(
         "threats": res.get("detected_threats", []),
         "session_id": res.get("session_id"),
         "latency_ms": latency_ms,
+    }
+
+
+class B2BDemaskBody(BaseModel):
+    text: str
+    session_id: Optional[str] = None
+
+
+@app.post("/api/b2b/demask")
+async def b2b_demask_endpoint(
+    body: B2BDemaskBody,
+    request: Request,
+):
+    """
+    B2B 2-Way Restoration Endpoint:
+    Validates X-Cipher-Token / Bearer cg_live_... and restores {{CIPHER_*}} tokens
+    or Ghost Synthetic Twins strictly from volatile RAM.
+    """
+    tok = (
+        request.headers.get("X-Cipher-Token")
+        or request.headers.get("Authorization", "").replace("Bearer ", "").strip()
+    )
+    if not tok or tok not in _b2b_tokens:
+        raise HTTPException(
+            status_code=401,
+            detail={"error": "INVALID_B2B_TOKEN", "message": "Provide a valid X-Cipher-Token (cg_live_...)."},
+        )
+    tenant = _b2b_tokens[tok]
+    if body.session_id:
+        demasked = vault_instance.demask_text(body.text, body.session_id)
+        restored_count = 1 if demasked != body.text else 0
+    else:
+        demasked, restored_count = vault_instance.demask_any_session(body.text)
+    return {
+        "status": "RESTORED",
+        "company": tenant["company"],
+        "demasked_text": demasked,
+        "restored_count": restored_count,
     }
 
 @app.get("/api/gateway/benchmark")
@@ -1002,7 +1041,8 @@ async def health_check():
         "engine_desc": hw["engine"],
         "active_telemetry_listeners": len(telemetry_hub.active_connections),
         "total_requests_shielded": telemetry_hub.metrics["total_requests"],
-        "compliance_fines_saved_usd": telemetry_hub.metrics["compliance_fines_saved_usd"]
+        "total_leaks_prevented": telemetry_hub.metrics["total_leaks_prevented"],
+        "audit_chain_verified": telemetry_hub.verify_chain(),
     }
 
 @app.get("/api/metrics")

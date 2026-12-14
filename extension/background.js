@@ -180,6 +180,46 @@ const EDGE_STOP_CLAUSE_WORDS = new Set([
   "on", "for", "in", "at", "to", "from", "with", "and", "or", "before", "after", "please", "because"
 ]);
 
+const EDGE_GENERIC_EMAIL_LOCALS = new Set([
+  "noreply", "no-reply", "donotreply", "support", "info", "contact",
+  "hello", "admin", "help", "sales", "billing", "security", "privacy",
+  "feedback", "newsletter", "team", "office"
+]);
+const EDGE_GENERIC_EMAIL_DOMAINS = new Set([
+  "example.com", "example.org", "example.net", "localhost",
+  "test.com", "openai.com", "anthropic.com", "google.com", "github.com"
+]);
+const EDGE_SECRET_QUERY_MARKERS = [
+  "token=", "key=", "secret=", "password=", "passwd=", "apikey=",
+  "api_key=", "access_token=", "auth=", "sig=", "signature=", "jwt="
+];
+const EDGE_SAFE_FILE_EXTS = /\.(?:png|jpe?g|gif|webp|svg|ico|pdf|docx?|xlsx?|pptx?|txt|md|json|yaml|yml|py|js|ts|kt|java|html|css|zip|exe|apk|csv|log)$/i;
+
+function isSensitiveEmailLocal(email) {
+  if (!email || !email.includes("@")) return false;
+  const parts = email.trim().toLowerCase().split("@");
+  const domain = parts.pop();
+  const local = parts.join("@");
+  if (EDGE_GENERIC_EMAIL_LOCALS.has(local) || EDGE_GENERIC_EMAIL_DOMAINS.has(domain)) return false;
+  return true;
+}
+
+function isSafeUrlOrPathLocal(tok) {
+  const low = String(tok || "").toLowerCase();
+  if (low.startsWith("http://") || low.startsWith("https://") || low.startsWith("www.") || low.startsWith("mailto:")) {
+    if (/:\/\/[^/\s@]+:[^/\s@]+@/.test(low)) return false;
+    if (EDGE_SECRET_QUERY_MARKERS.some((m) => low.includes(m))) return false;
+    return true;
+  }
+  if (/^[a-z]:\\/.test(low) || low.startsWith("\\\\") || low.startsWith("/") || low.startsWith("./") || low.startsWith("../")) {
+    return true;
+  }
+  if ((low.includes("/") || low.includes("\\")) && !low.includes("=") && !EDGE_SECRET_QUERY_MARKERS.some((m) => low.includes(m))) {
+    if ((low.match(/[\/\\]/g) || []).length >= 2 || EDGE_SAFE_FILE_EXTS.test(low)) return true;
+  }
+  return false;
+}
+
 function verifyLuhnLocal(cardNumberStr) {
   const digits = String(cardNumberStr || "").replace(/\D/g, "");
   if (digits.length < 13 || digits.length > 19) return false;
@@ -410,7 +450,7 @@ function tokenizePromptLocal(rawText, opts = {}) {
       confidence: 0.98,
       validator: validateBdPhoneLocal
     },
-    { category: "PII_EMAIL", description: "Corporate / Personal Email Address", regex: /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g, confidence: 0.98 },
+    { category: "PII_EMAIL", description: "Corporate / Personal Email Address", regex: /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g, confidence: 0.98, validator: isSensitiveEmailLocal },
     {
       category: "KYC_IBAN",
       description: "International Bank Account Number (IBAN)",
@@ -532,7 +572,7 @@ function tokenizePromptLocal(rawText, opts = {}) {
   for (const m of rawText.matchAll(/\S+/g)) {
     const rawTok = m[0];
     const trimmed = rawTok.replace(/^[ \t\n\r"'()[\]{}:;,<>=?.!]+|[ \t\n\r"'()[\]{}:;,<>=?.!]+$/g, "");
-    if (trimmed.length < 12) continue;
+    if (trimmed.length < 12 || isSafeUrlOrPathLocal(trimmed)) continue;
     const ent = calculateShannonEntropyLocal(trimmed);
     const uniq = new Set(trimmed).size / trimmed.length;
     const thresh = /[A-Za-z]/.test(trimmed) && /\d/.test(trimmed) && trimmed.length >= 14 ? 3.65 : 4.3;

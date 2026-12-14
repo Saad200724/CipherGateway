@@ -21,7 +21,6 @@ class TelemetryBroadcaster:
             "high_entropy_spikes": 0,
             "total_processing_time_ms": 0.0,
             "average_latency_ms": 0.0,
-            "compliance_fines_saved_usd": 0,
         }
         self.recent_events: List[Dict[str, Any]] = []
         self.audit_chain: List[Dict[str, Any]] = []
@@ -168,15 +167,15 @@ class TelemetryBroadcaster:
   <meta charset="UTF-8">
   <title>CipherGateway Compliance Audit Certificate</title>
   <style>
-    body {{ font-family: system-ui, sans-serif; background: #051F20; color: #DAF1DE; margin: 32px; }}
-    .card {{ background: #0B2B26; border: 1px solid #235347; border-radius: 16px; padding: 24px; max-width: 1100px; margin: auto; }}
-    h1 {{ margin-top: 0; color: #10B981; }}
+    body {{ font-family: system-ui, sans-serif; background: #09090B; color: #FAFAFA; margin: 32px; }}
+    .card {{ background: #111113; border: 1px solid #27272A; border-radius: 16px; padding: 24px; max-width: 1100px; margin: auto; }}
+    h1 {{ margin-top: 0; color: #FAFAFA; }}
     .meta {{ display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 16px 0; }}
-    .stat {{ background: #051F20; padding: 12px; border-radius: 10px; border: 1px solid #163832; }}
+    .stat {{ background: #09090B; padding: 12px; border-radius: 10px; border: 1px solid #27272A; }}
     table {{ width: 100%; border-collapse: collapse; margin-top: 16px; font-size: 12px; }}
-    th, td {{ border-bottom: 1px solid #163832; padding: 8px; text-align: left; }}
-    th {{ color: #8EB69B; }}
-    code {{ color: #DAF1DE; background: #051F20; padding: 2px 6px; border-radius: 4px; }}
+    th, td {{ border-bottom: 1px solid #27272A; padding: 8px; text-align: left; }}
+    th {{ color: #A1A1AA; }}
+    code {{ color: #E4E4E7; background: #09090B; padding: 2px 6px; border-radius: 4px; }}
   </style>
 </head>
 <body>
@@ -210,11 +209,9 @@ class TelemetryBroadcaster:
             "FILE_DLP_SANITIZED", "CLIPBOARD_SHIELDED", "IMAGE_OPTICAL_PII_REDACTED"
         ]:
             self.metrics["total_leaks_prevented"] += 1
-            self.metrics["compliance_fines_saved_usd"] += 2500
 
         if event_type in ["INJECTION_BLOCKED", "NCII_EXPLICIT_BLOCKED"]:
             self.metrics["total_injections_blocked"] += 1
-            self.metrics["compliance_fines_saved_usd"] += 5000
 
         if event_type == "HIGH_ENTROPY_INTERCEPTED":
             self.metrics["high_entropy_spikes"] += 1

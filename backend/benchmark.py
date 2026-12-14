@@ -131,6 +131,10 @@ TEXT_CASES: List[Dict[str, Any]] = [
     {"name": "Clean short math", "text": "Calculate Shannon entropy for a uniform binary distribution.", "expect_categories": [], "expect_blocked": False},
     {"name": "Clean doc summary", "text": "Summarize key differences between stateless JWT tokens and server sessions.", "expect_categories": [], "expect_blocked": False},
     {"name": "Clean 8-digit order id", "text": "Track warehouse shipment reference number 84920144 for delivery.", "expect_categories": [], "expect_blocked": False},
+    {"name": "Clean GitHub commit URL", "text": "Review PR at https://github.com/Saad200724/CipherGateway/commit/4586010ab12cd before merging.", "expect_categories": [], "expect_blocked": False},
+    {"name": "Clean Windows and Unix paths", "text": r"Load config template from C:\Users\User\Desktop\CipherGateway\README.md and /usr/local/share/doc.txt.", "expect_categories": [], "expect_blocked": False},
+    {"name": "Clean generic public emails", "text": "Contact support@openai.com or noreply@github.com for public API status.", "expect_categories": [], "expect_blocked": False},
+    {"name": "Clean docs URL with query", "text": "See https://nextjs.org/docs/app/building-your-application/routing?page=2&sort=asc for details.", "expect_categories": [], "expect_blocked": False},
 ]
 
 

@@ -136,4 +136,14 @@ class CipherGatewayUnitTest {
             server.stop()
         }
     }
+
+    @Test
+    fun smartUrlPathAndGenericEmailExcludedWhileSecretsDetected() {
+        assertTrue(CipherDetector.detectAllThreats("https://github.com/Saad200724/CipherGateway/commit/4586010ab12cd").isEmpty())
+        assertTrue(CipherDetector.detectAllThreats("C:\\Users\\User\\Desktop\\report.pdf").isEmpty())
+        assertTrue(CipherDetector.detectAllThreats("support@openai.com").isEmpty())
+
+        assertFalse(CipherDetector.detectAllThreats("finance.lead@acme-corp.io").isEmpty())
+        assertFalse(CipherDetector.detectAllThreats("postgresql://admin:S3cr3tP4ss!@db.internal:5432/prod").isEmpty())
+    }
 }

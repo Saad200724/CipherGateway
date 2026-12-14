@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "CipherGateway // Zero-Trust AI Shield",
   "version": "1.0.0",
-  "description": "Zero-Trust Cognitive DLP, In-Memory Context Masking & Optical Redaction for ChatGPT and Google Gemini.",
+  "description": "Zero-Trust Cognitive DLP, Ephemeral RAM Masking, Ghost Twins & Optical Redaction across ChatGPT, Gemini, Claude, DeepSeek, Perplexity, Grok & Copilot.",
   "permissions": [
     "storage"
   ],

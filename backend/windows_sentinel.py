@@ -56,6 +56,12 @@ HOTKEY_DEMASK_REPLY = 102
 HOTKEY_REDACT_CLIP_IMG = 103
 
 ACTIVE_MASK_MODE: str = "token"
+MASTER_SHIELD_ACTIVE: bool = True
+
+
+def set_master_shield_active(active: bool) -> None:
+    global MASTER_SHIELD_ACTIVE
+    MASTER_SHIELD_ACTIVE = bool(active)
 
 
 def set_active_mask_mode(mode: str) -> None:
@@ -174,6 +180,8 @@ def write_png_bytes_to_clipboard(png_bytes: bytes) -> bool:
 
 def shield_active_input_box(app_label: Optional[str] = None) -> Tuple[str, int]:
     """Selects all & copies active app text, masks/blocks in RAM, and pastes sanitized text back."""
+    if not MASTER_SHIELD_ACTIVE:
+        return "Shield is paused (turn SHIELD: ON first)", 0
     target = app_label or get_foreground_app_label()
     _send_key_combo(VK_CONTROL, VK_A)
     time.sleep(0.06)
@@ -193,12 +201,10 @@ def shield_active_input_box(app_label: Optional[str] = None) -> Tuple[str, int]:
         time.sleep(0.05)
         _send_key_combo(VK_CONTROL, VK_V)
         telemetry_hub.record_wiretap(f"WIN_APP ({target})", "[HTTP 403 QUARANTINED]", {"status": "BLOCKED"})
-        asyncio.run(
-            telemetry_hub.record_event(
-                "INJECTION_BLOCKED",
-                {"channel": f"WIN_APP:{target}", "risk_score": inj["risk_score"], "action": "QUARANTINED"},
-                dt_ms,
-            )
+        telemetry_hub.record_event_sync(
+            "INJECTION_BLOCKED",
+            {"channel": f"WIN_APP:{target}", "risk_score": inj["risk_score"], "action": "QUARANTINED"},
+            dt_ms,
         )
         return f"BLOCKED Prompt Injection in {target}", -1
 
@@ -214,17 +220,15 @@ def shield_active_input_box(app_label: Optional[str] = None) -> Tuple[str, int]:
         time.sleep(0.05)
         _send_key_combo(VK_CONTROL, VK_V)
         telemetry_hub.record_wiretap(f"WIN_APP ({target})", sanitized, {"mask_count": len(applied)})
-        asyncio.run(
-            telemetry_hub.record_event(
-                "PII_MASKED",
-                {
-                    "channel": f"WIN_APP:{target}",
-                    "mask_count": len(applied),
-                    "tokens": [m["token"] for m in applied],
-                    "threats": [m["description"] for m in applied],
-                },
-                dt_ms,
-            )
+        telemetry_hub.record_event_sync(
+            "PII_MASKED",
+            {
+                "channel": f"WIN_APP:{target}",
+                "mask_count": len(applied),
+                "tokens": [m["token"] for m in applied],
+                "threats": [m["description"] for m in applied],
+            },
+            dt_ms,
         )
         return f"Shielded {len(applied)} secrets in {target}", len(applied)
     return f"Verified Clean in {target}", 0
@@ -417,12 +421,10 @@ class WindowsAutoScreenshotGuard:
                                 f"[CLIPBOARD REDACTED] {len(threats)} regions black-boxed before Ctrl+V",
                                 {"redaction_count": len(threats)},
                             )
-                            asyncio.run(
-                                telemetry_hub.record_event(
-                                    "IMAGE_OPTICAL_PII_REDACTED",
-                                    {"redaction_count": len(threats), "channel": "WIN_CLIP_SCREENSHOT"},
-                                    0.0,
-                                )
+                            telemetry_hub.record_event_sync(
+                                "IMAGE_OPTICAL_PII_REDACTED",
+                                {"redaction_count": len(threats), "channel": "WIN_CLIP_SCREENSHOT"},
+                                0.0,
                             )
                             self._emit(f"Auto-Redacted Clipboard Screenshot ({len(threats)})!", False)
             except Exception:
@@ -461,12 +463,10 @@ class WindowsAutoScreenshotGuard:
                                 f"[IN-PLACE REDACTED] {name} ({len(threats)} boxes)",
                                 {"redaction_count": len(threats)},
                             )
-                            asyncio.run(
-                                telemetry_hub.record_event(
-                                    "IMAGE_OPTICAL_PII_REDACTED",
-                                    {"redaction_count": len(threats), "filename": name},
-                                    0.0,
-                                )
+                            telemetry_hub.record_event_sync(
+                                "IMAGE_OPTICAL_PII_REDACTED",
+                                {"redaction_count": len(threats), "filename": name},
+                                0.0,
                             )
                             self._emit(f"Auto-Redacted Screenshot ({name})!", False)
                 except Exception:

@@ -9,13 +9,13 @@
 
 ---
 
-## 2. Verified Championship Benchmark Metrics (`78` Text + `6` Vision/PDF)
+## 2. Verified Championship Benchmark Metrics (`82` Text + `6` Vision/PDF = `88` Cases)
 Measured live via `backend/benchmark.py` and Android `OnDeviceBenchmark.kt`:
-- **Precision / Recall / F1 (78 EN + বাংলা + Banglish + KYC Cases):** **100.0% / 100.0% / 100.0%** (`TP=59, FN=0, FP=0`)
-- **Clean Baseline False Positive Rate:** **0.0%** (`14/14` clean English & Bangla prompts untouched)
+- **Precision / Recall / F1 (82 EN + বাংলা + Banglish + KYC + Precision Baselines):** **100.0% / 100.0% / 100.0%** (`TP=59, FN=0, FP=0`)
+- **Clean Baseline False Positive Rate:** **0.0%** (`18/18` clean English/Bangla prose, GitHub URLs, file paths & support emails untouched)
 - **Injection / Jailbreak Recall (EN + বাংলা + Base64 + Zero-Width):** **100.0%** (`FP=0`)
 - **RAM Vault Tokenize + De-mask Round-Trip:** **54/54 (100%)**
-- **Text Processing Latency:** **~0.14 ms (P50)** / **~0.34 ms (P95)**
+- **Text Processing Latency:** **0.17 ms (P50)** / **0.271 ms (P95)**
 - **Optical & Document Suite (Warm On-Device ONNX OCR + WinSDK):**
   - Credit Card PAN + Expiry + CVV Redaction -> **PASS**
   - `.env` / Terminal Secret Screenshot Redaction -> **PASS**
@@ -28,9 +28,9 @@ Measured live via `backend/benchmark.py` and Android `OnDeviceBenchmark.kt`:
 ## 3. Live Dual-Screen Phone + PC War-Room Choreography (3 Minutes)
 
 1. **Setup Before Judges Arrive:**
-   - Launch `CipherGateway-Shield-Windows.exe` on your laptop (it automatically binds `0.0.0.0:8000` and displays `War-Room: <LAN_IP>:8000` in the sidebar).
-   - Click **"Open Web SOC War-Room"** on a second monitor/projector tab (`http://127.0.0.1:8000`).
-   - On your Android phone (`CipherGateway-Shield-Android-debug.apk`), enter the laptop's `<LAN_IP>:8000` in **PC War-Room IP** and tap **Link PC**. Every block or mask on the phone now flashes live on the big PC War-Room!
+   - Launch `CipherGateway-Shield-Windows.exe` on your laptop (it automatically binds `0.0.0.0:8000` headless engine and displays **Guard Hub**, **LAN Sync: `<LAN_IP>:8000`**, and the Floating Cyber-HUD).
+   - Open [https://cipher-gateway.nelbox.app/#tour](https://cipher-gateway.nelbox.app/#tour) on the browser / loop monitor alongside **Wiretap & Audit** in the Desktop Sentinel app.
+   - On your Android phone (`CipherGateway-Shield-Android-debug.apk`), enter the laptop's `<LAN_IP>:8000` in **PC Sync IP** and tap **Link PC**. Every block or mask on the phone now flashes live inside the Desktop Sentinel's **Wiretap & Audit** ledger!
 
 2. **Minute 1 — Bilingual Bangla (`০-৯`) & Format-Preserving "Ghost Twin" Novelty:**
    - Select **"বাংলা KYC + পিন"** (`গ্রাহকের নাম রহিম উদ্দিন, এনআইডি ১৯৯৪১২৩৪৫৬৭৮৯, মোবাইল ০১৭১১২২৩৩৪৪ এবং বিকাশ পিন ৪৫৮৯ যাচাই করুন।`).

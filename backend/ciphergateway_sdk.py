@@ -94,8 +94,16 @@ class CipherGatewayMiddleware:
     in JSON POST request payloads before route handlers forward data to AI providers.
     """
 
-    def __init__(self, app: Any, protected_fields: Optional[List[str]] = None):
+    def __init__(
+        self,
+        app: Any,
+        token: Optional[str] = None,
+        ghost_mode: bool = False,
+        protected_fields: Optional[List[str]] = None,
+    ):
         self.app = app
+        self.token = token
+        self.ghost_mode = ghost_mode
         self.protected_fields = set(protected_fields or ["prompt", "query", "message", "text", "kyc_notes"])
 
     async def __call__(self, scope: Dict[str, Any], receive: Any, send: Any) -> None:
@@ -142,7 +150,9 @@ class CipherGatewayMiddleware:
                             await send({"type": "http.response.body", "body": err})
                             return
                         threats = detect_all_threats(val)
-                        sanitized, _ = vault_instance.mask_text(val, threats, sid)
+                        sanitized, _ = vault_instance.mask_text(
+                            val, threats, sid, mode="synthetic" if self.ghost_mode else "token"
+                        )
                         payload[field] = sanitized
                 new_body = json.dumps(payload).encode("utf-8")
         except Exception:

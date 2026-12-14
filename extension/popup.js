@@ -7,14 +7,14 @@ function updateToggleUI(enabled) {
 
   if (text) {
     text.textContent = enabled ? "SHIELD: ON" : "SHIELD: OFF (WARNING)";
-    text.style.color = enabled ? "#DAF1DE" : "#F43F5E";
+    text.style.color = enabled ? "#FAFAFA" : "#F43F5E";
   }
   if (subtext) {
     subtext.textContent = enabled ? "Active DLP & Optical Redaction" : "Firewall Bypassed (Click to Enable)";
   }
   if (card) {
-    card.style.borderColor = enabled ? "#235347" : "#F43F5E";
-    card.style.backgroundColor = enabled ? "#0B2B26" : "rgba(40, 10, 15, 0.9)";
+    card.style.borderColor = enabled ? "#3F3F46" : "#F43F5E";
+    card.style.backgroundColor = enabled ? "#111113" : "rgba(40, 10, 15, 0.9)";
   }
 }
 
@@ -142,10 +142,10 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
-  // Open Web Dashboard Monitor (Local SOC when online, else hosted Web App)
+  // Open Live Web Tour (always opens hosted Web App, never raw :8000 JSON)
   if (dashboardBtn) {
     dashboardBtn.addEventListener("click", () => {
-      chrome.tabs.create({ url: localNodeOnline ? "http://127.0.0.1:8000/" : "https://cipher-gateway.nelbox.app/" });
+      chrome.tabs.create({ url: "https://cipher-gateway.nelbox.app/#tour" });
     });
   }
 });
