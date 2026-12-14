@@ -290,11 +290,15 @@ class TestCipherGatewayE2E(unittest.TestCase):
         manifest = (ext_dir / "manifest.json").read_text(encoding="utf-8")
         for site in ("claude.ai", "chat.deepseek.com", "perplexity.ai", "grok.com", "copilot.microsoft.com"):
             self.assertIn(site, manifest)
+        self.assertIn('"network_hook.js"', manifest)
+        self.assertIn('"world": "MAIN"', manifest)
+        self.assertIn('"run_at": "document_start"', manifest)
 
         bg = (ext_dir / "background.js").read_text(encoding="utf-8")
         self.assertIn("\\u09E6", bg)
         self.assertIn("generateSyntheticTwinLocal", bg)
         self.assertIn("stripJpegExifBase64", bg)
+        self.assertIn("PROCESS_NETWORK_PAYLOAD", bg)
 
         content = (ext_dir / "content.js").read_text(encoding="utf-8")
         # Ensure the deleted broken findSendButton snippet is permanently gone
@@ -304,9 +308,18 @@ class TestCipherGatewayE2E(unittest.TestCase):
 
         node_bin = shutil.which("node")
         if node_bin:
-            for js_name in ("background.js", "content.js", "popup.js"):
+            for js_name in ("network_hook.js", "background.js", "content.js", "popup.js"):
                 proc = subprocess.run([node_bin, "--check", str(ext_dir / js_name)], capture_output=True, text=True)
                 self.assertEqual(proc.returncode, 0, f"Syntax check failed for {js_name}: {proc.stderr}")
+
+            toctou_script = Path(__file__).resolve().parent / "test_extension_toctou.js"
+            proc_toctou = subprocess.run([node_bin, str(toctou_script)], capture_output=True, text=True)
+            self.assertEqual(
+                proc_toctou.returncode,
+                0,
+                f"Extension TOCTOU harness failed: {proc_toctou.stderr or proc_toctou.stdout}",
+            )
+            self.assertIn("EXTENSION_TOCTOU_FAIL_CLOSED_ALL_PASS", proc_toctou.stdout)
 
     def test_smart_url_path_and_generic_email_precision(self):
         # 1. Normal web URLs, file paths, and generic support emails must pass through untouched
