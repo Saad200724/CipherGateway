@@ -24,6 +24,27 @@ def calculate_shannon_entropy(text: str) -> float:
         
     return round(entropy, 4)
 
+_SECRET_QUERY_MARKERS = ("token=", "key=", "secret=", "password=", "apikey=", "api_key=", "access_token=", "auth=")
+_SAFE_FILE_EXTS = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".pdf", ".docx", ".xlsx", ".exe", ".py", ".kt", ".js", ".ts", ".html", ".css", ".md", ".txt")
+
+
+def _is_safe_url_or_path(token: str) -> bool:
+    low = token.lower()
+    # Skip normal web URLs unless they carry embedded credentials or secret query params
+    if low.startswith(("http://", "https://", "www.")) or "://" in low:
+        if "://" in low and "@" in low.split("://", 1)[1].split("/", 1)[0]:
+            return False  # embedded user:pass@host
+        if any(m in low for m in _SECRET_QUERY_MARKERS):
+            return False
+        return True
+    # Skip Windows/Unix file paths & filenames
+    if (len(token) >= 3 and token[0].isalpha() and token[1:3] in (":\\", ":/")) or token.startswith(("/Users/", "/home/", "/usr/", "/var/", "/opt/")):
+        return True
+    if "\\" in token or low.endswith(_SAFE_FILE_EXTS):
+        return True
+    return False
+
+
 def scan_high_entropy_tokens(text: str, window_size: int = 24, entropy_threshold: float = 3.85) -> List[Dict[str, Any]]:
     """
     Scans words or sliding tokens within a string to catch high-entropy secrets 
@@ -37,6 +58,8 @@ def scan_high_entropy_tokens(text: str, window_size: int = 24, entropy_threshold
     for token in tokens:
         # Strip common punctuation around token (including trailing periods and commas)
         clean_token = token.strip(" \t\n\r\"'()[]{}:;,<>=?.!")
+        if _is_safe_url_or_path(clean_token):
+            continue
         
         # We only care about tokens of sufficient length to avoid false positives (e.g., length >= 12)
         if len(clean_token) >= 12:

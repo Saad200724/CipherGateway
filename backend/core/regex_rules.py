@@ -2,6 +2,26 @@ import re
 from typing import List, Dict, Any
 from .luhn import verify_luhn, validate_bd_nid, validate_bd_phone, verify_iban
 
+_GENERIC_EMAIL_LOCALS = {
+    "noreply", "no-reply", "donotreply", "support", "info", "contact",
+    "hello", "admin", "help", "sales", "billing", "security", "privacy",
+    "feedback", "newsletter", "team", "office",
+}
+_GENERIC_EMAIL_DOMAINS = {
+    "example.com", "example.org", "example.net", "localhost",
+    "test.com", "openai.com", "anthropic.com", "google.com", "github.com",
+}
+
+
+def validate_sensitive_email(email: str) -> bool:
+    if "@" not in email:
+        return False
+    local, domain = email.strip().lower().rsplit("@", 1)
+    if local in _GENERIC_EMAIL_LOCALS or domain in _GENERIC_EMAIL_DOMAINS:
+        return False
+    return True
+
+
 PATTERNS = [
     {
         "category": "CREDENTIAL_OPENAI",
@@ -82,7 +102,8 @@ PATTERNS = [
         "category": "PII_EMAIL",
         "description": "Corporate / Personal Email Address",
         "regex": re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b"),
-        "confidence": 0.98
+        "confidence": 0.98,
+        "validator": lambda match_text: validate_sensitive_email(match_text)
     },
     {
         "category": "KYC_IBAN",

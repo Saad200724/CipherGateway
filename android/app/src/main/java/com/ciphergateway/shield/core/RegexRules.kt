@@ -114,7 +114,16 @@ object RegexRules {
             category = "PII_EMAIL",
             description = "Corporate / Personal Email Address",
             regex = Regex("\\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}\\b"),
-            confidence = 0.98
+            confidence = 0.98,
+            validator = { email ->
+                val parts = email.trim().lowercase().split("@")
+                if (parts.size != 2) false
+                else {
+                    val genericLocals = setOf("noreply", "no-reply", "donotreply", "support", "info", "contact", "hello", "admin", "help", "sales", "billing", "security", "privacy", "feedback", "newsletter", "team", "office")
+                    val genericDomains = setOf("example.com", "example.org", "example.net", "localhost", "test.com", "openai.com", "anthropic.com", "google.com", "github.com")
+                    parts[0] !in genericLocals && parts[1] !in genericDomains
+                }
+            }
         ),
         PatternRule(
             category = "KYC_IBAN",
