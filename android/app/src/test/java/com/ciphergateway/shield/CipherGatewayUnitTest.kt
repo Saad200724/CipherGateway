@@ -146,4 +146,48 @@ class CipherGatewayUnitTest {
         assertFalse(CipherDetector.detectAllThreats("finance.lead@acme-corp.io").isEmpty())
         assertFalse(CipherDetector.detectAllThreats("postgresql://admin:S3cr3tP4ss!@db.internal:5432/prod").isEmpty())
     }
+
+    @Test
+    fun localProxyFailClosedOnMalformedPayloadAndMasksHighEntropy() {
+        VaultManager.instance.panicFlushAll()
+        val server = LocalProxyServer(port = 0, bindAllInterfaces = false)
+        assertTrue("LocalProxyServer failed to start", server.start())
+        try {
+            val base = "http://127.0.0.1:${server.boundPort}"
+
+            // 1. Malformed JSON must fail-closed with HTTP 403
+            val badConn = (URL("$base/v1/chat/completions").openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json")
+            }
+            badConn.outputStream.use { it.write("{malformed-json".toByteArray()) }
+            assertEquals(403, badConn.responseCode)
+            val errBody = badConn.errorStream.bufferedReader().readText()
+            assertTrue(errBody.contains("CIPHERGATEWAY_FAIL_CLOSED_BLOCK"))
+
+            // 2. High-entropy secret must be masked before outbound handling
+            val secret = "xK9#mP2\$vL8@qR5!wZ3&nT7"
+            val okConn = (URL("$base/v1/chat/completions").openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json")
+                setRequestProperty("X-Cipher-Upstream", "mock")
+            }
+            val reqJson = JSONObject().put(
+                "messages",
+                JSONArray().put(JSONObject().put("role", "user").put("content", "Deploy key $secret"))
+            )
+            okConn.outputStream.use { it.write(reqJson.toString().toByteArray()) }
+            assertEquals(200, okConn.responseCode)
+            val resJson = JSONObject(okConn.inputStream.bufferedReader().readText())
+            val outbound = resJson.getJSONObject("cipher_audit").getString("upstream_received_prompt")
+            assertFalse(outbound.contains(secret))
+            assertTrue(outbound.contains("{{CIPHER_"))
+            val reply = resJson.getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content")
+            assertTrue(reply.contains(secret))
+        } finally {
+            server.stop()
+        }
+    }
 }

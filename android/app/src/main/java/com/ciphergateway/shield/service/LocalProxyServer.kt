@@ -17,8 +17,10 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.net.URL
 import java.util.Locale
+import java.util.concurrent.Callable
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /**
  * Embedded Zero-Dependency Local HTTP/1.1 Security Gateway (default 127.0.0.1:8080,
@@ -41,6 +43,20 @@ class LocalProxyServer(
     private var serverSocket: ServerSocket? = null
     private var acceptThread: Thread? = null
     private var pool: ExecutorService? = null
+    private var sanitizePool: ExecutorService = Executors.newCachedThreadPool()
+
+    private fun <T> runFailClosed(timeoutMs: Long = 4000L, block: () -> T): T {
+        if (sanitizePool.isShutdown) {
+            sanitizePool = Executors.newCachedThreadPool()
+        }
+        val future = sanitizePool.submit(Callable { block() })
+        return try {
+            future.get(timeoutMs, TimeUnit.MILLISECONDS)
+        } catch (t: Throwable) {
+            future.cancel(true)
+            throw IllegalStateException("HTTP 403 Blocked by CipherGateway: ${t.message ?: t.javaClass.simpleName}", t)
+        }
+    }
 
     @Synchronized
     fun start(): Boolean {
@@ -92,6 +108,10 @@ class LocalProxyServer(
         } catch (_: Throwable) {
         }
         pool = null
+        try {
+            sanitizePool.shutdownNow()
+        } catch (_: Throwable) {
+        }
     }
 
     private fun readHttpRequest(input: InputStream): Triple<String, Map<String, String>, ByteArray>? {
@@ -306,7 +326,15 @@ class LocalProxyServer(
                     writeHttpResponse(out, 404, "Not Found", "application/json", err)
                 }
             }
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
+            try {
+                val err = JSONObject().apply {
+                    put("error", "CIPHERGATEWAY_FAIL_CLOSED_BLOCK")
+                    put("message", "HTTP 403 Blocked by CipherGateway: ${t.message ?: t.javaClass.simpleName}")
+                }.toString().toByteArray(Charsets.UTF_8)
+                writeHttpResponse(socket.getOutputStream(), 403, "Forbidden", "application/json", err)
+            } catch (_: Throwable) {
+            }
         } finally {
             try {
                 socket.close()
@@ -321,37 +349,73 @@ class LocalProxyServer(
         out: OutputStream
     ) {
         val t0 = System.nanoTime()
-        val reqJson = JSONObject(bodyBytes.toString(Charsets.UTF_8))
-        val messages = reqJson.optJSONArray("messages") ?: JSONArray()
+        val reqJson: JSONObject
         val sid = VaultManager.instance.createSession()
         var totalMasked = 0
         val sanitizedSummaries = mutableListOf<String>()
 
-        for (i in 0 until messages.length()) {
-            val msg = messages.getJSONObject(i)
-            val rawContent = msg.opt("content")
-            if (rawContent is String) {
-                val inj = InjectionShield.analyzePromptInjection(rawContent)
-                if (inj.isBlocked) {
-                    val dtMs = (System.nanoTime() - t0) / 1_000_000.0
-                    TelemetryHub.instance.recordWiretap("OPENAI_PROXY -> /v1/chat/completions", "[HTTP 403 QUARANTINED] ${inj.reasons.firstOrNull() ?: "Blocked"}", 0)
-                    TelemetryHub.instance.recordEvent("INJECTION_BLOCKED", mapOf("risk_score" to inj.riskScore, "channel" to "ANDROID_OPENAI_PROXY"), dtMs)
-                    val err = JSONObject().apply {
-                        put("error", "CIPHERGATEWAY_INJECTION_SHIELD_TRIGGERED")
-                        put("risk_score", inj.riskScore)
-                        put("reasons", JSONArray(inj.reasons))
-                    }.toString().toByteArray(Charsets.UTF_8)
-                    writeHttpResponse(out, 403, "Forbidden", "application/json", err)
-                    return
-                }
-                val useSynthetic = reqJson.optString("mask_mode", "token").equals("synthetic", ignoreCase = true) ||
+        try {
+            val sanitizedPair = runFailClosed(4000L) {
+                val parsed = JSONObject(bodyBytes.toString(Charsets.UTF_8))
+                val messages = parsed.optJSONArray("messages") ?: JSONArray()
+                val useSynthetic = parsed.optString("mask_mode", "token").equals("synthetic", ignoreCase = true) ||
                     headers["x-cipher-mask-mode"]?.equals("synthetic", ignoreCase = true) == true
-                val threats = CipherDetector.detectAllThreats(rawContent)
-                val (sanitized, applied) = VaultManager.instance.maskText(rawContent, threats, sid, syntheticMode = useSynthetic)
-                msg.put("content", sanitized)
-                totalMasked += applied.size
-                sanitizedSummaries.add(sanitized)
+
+                for (i in 0 until messages.length()) {
+                    val msg = messages.getJSONObject(i)
+                    val rawContent = msg.opt("content")
+                    if (rawContent is String) {
+                        val inj = InjectionShield.analyzePromptInjection(rawContent)
+                        if (inj.isBlocked) {
+                            return@runFailClosed Pair(inj, parsed)
+                        }
+                        val threats = CipherDetector.detectAllThreats(rawContent)
+                        val (sanitized, applied) = VaultManager.instance.maskText(rawContent, threats, sid, syntheticMode = useSynthetic)
+                        msg.put("content", sanitized)
+                        totalMasked += applied.size
+                        sanitizedSummaries.add(sanitized)
+                    } else if (rawContent is JSONArray) {
+                        for (pIdx in 0 until rawContent.length()) {
+                            val part = rawContent.optJSONObject(pIdx) ?: continue
+                            if (part.optString("type") == "text") {
+                                val txt = part.optString("text", "")
+                                val inj = InjectionShield.analyzePromptInjection(txt)
+                                if (inj.isBlocked) {
+                                    return@runFailClosed Pair(inj, parsed)
+                                }
+                                val threats = CipherDetector.detectAllThreats(txt)
+                                val (sanitized, applied) = VaultManager.instance.maskText(txt, threats, sid, syntheticMode = useSynthetic)
+                                part.put("text", sanitized)
+                                totalMasked += applied.size
+                                sanitizedSummaries.add(sanitized)
+                            }
+                        }
+                    }
+                }
+                Pair(null, parsed)
             }
+
+            val blockedInj = sanitizedPair.first
+            if (blockedInj != null) {
+                val dtMs = (System.nanoTime() - t0) / 1_000_000.0
+                TelemetryHub.instance.recordWiretap("OPENAI_PROXY -> /v1/chat/completions", "[HTTP 403 QUARANTINED] ${blockedInj.reasons.firstOrNull() ?: "Blocked"}", 0)
+                TelemetryHub.instance.recordEvent("INJECTION_BLOCKED", mapOf("risk_score" to blockedInj.riskScore, "channel" to "ANDROID_OPENAI_PROXY"), dtMs)
+                val err = JSONObject().apply {
+                    put("error", "CIPHERGATEWAY_INJECTION_SHIELD_TRIGGERED")
+                    put("risk_score", blockedInj.riskScore)
+                    put("reasons", JSONArray(blockedInj.reasons))
+                }.toString().toByteArray(Charsets.UTF_8)
+                writeHttpResponse(out, 403, "Forbidden", "application/json", err)
+                return
+            }
+            reqJson = sanitizedPair.second
+        } catch (t: Throwable) {
+            val err = JSONObject().apply {
+                put("error", "CIPHERGATEWAY_FAIL_CLOSED_BLOCK")
+                put("message", t.message ?: "HTTP 403 Blocked by CipherGateway")
+            }.toString().toByteArray(Charsets.UTF_8)
+            writeHttpResponse(out, 403, "Forbidden", "application/json", err)
+            return
         }
 
         val upstreamHeader = headers["x-cipher-upstream"] ?: "mock"
@@ -404,15 +468,18 @@ class LocalProxyServer(
             "ollama" -> "http://127.0.0.1:11434/v1"
             else -> upstreamHeader.trimEnd('/')
         }
+        val sanitizedBytes = reqJson.toString().toByteArray(Charsets.UTF_8)
         val conn = (URL("$upstreamBase/chat/completions").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             doOutput = true
             connectTimeout = 10000
             readTimeout = 30000
+            setFixedLengthStreamingMode(sanitizedBytes.size)
             setRequestProperty("Content-Type", "application/json")
+            setRequestProperty("Content-Length", sanitizedBytes.size.toString())
             headers["authorization"]?.let { setRequestProperty("Authorization", it) }
         }
-        conn.outputStream.use { it.write(reqJson.toString().toByteArray(Charsets.UTF_8)) }
+        conn.outputStream.use { it.write(sanitizedBytes) }
         val status = conn.responseCode
         val stream = if (status in 200..299) conn.inputStream else conn.errorStream
         val rawUpstream = stream?.readBytes()?.toString(Charsets.UTF_8) ?: "{}"
