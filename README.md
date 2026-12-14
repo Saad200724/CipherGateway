@@ -66,6 +66,23 @@ backend\venv\Scripts\python.exe backend\benchmark.py
 
 ---
 
+## TOCTOU-Free Synchronous Interception & Strict Fail-Closed Guarantees
+
+1. **Browser Extension `MAIN`-World Network Hook (`document_start`):**
+   - `extension/network_hook.js` monkey-patches `window.fetch` and `XMLHttpRequest.prototype.open` / `setRequestHeader` / `send` in `"world": "MAIN"` before any page or framework script can capture raw references.
+   - Outbound `POST`/`PUT`/`PATCH` requests buffer the full body, synchronously `await` the `ISOLATED` -> `background.js` deep JSON/form/text DLP sanitization IPC (`CG_NET_SANITIZE_REQ` / `PROCESS_NETWORK_PAYLOAD`), strip stale `Content-Length`, and only then dispatch the native transport.
+2. **Buffered Proxy, SDK Middleware & Android Proxy Interception:**
+   - `backend/core/proxy.py` (`/v1/chat/completions`, `/api/gateway/intercept`), `backend/ciphergateway_sdk.py` (`CipherGatewayMiddleware`), and `android/.../LocalProxyServer.kt` buffer the entire incoming body before running prefix + regex/checksum + contextual NLP + Shannon entropy masking, recalculate exact byte `Content-Length`, and only then open or forward upstream requests.
+3. **Zero-Tolerance Fail-Closed Policy (`HTTP 403` / Promise Rejection):**
+   - Every detection and IPC bridge path runs inside a strict `try/catch` + timeout guard (`4.0s` / `4.5s`). Any engine exception, `null`/`undefined` result, malformed payload, synchronous XHR, or timeout immediately aborts transmission (`HTTP 403 Blocked by CipherGateway` or rejected `fetch` Promise / XHR `error` event)—zero fail-open passthroughs exist.
+4. **150ms-Delay Verification Commands:**
+   ```bash
+   node tests/test_extension_toctou.js
+   backend\venv\Scripts\python.exe -m unittest discover -s tests -v
+   ```
+
+---
+
 ## Live Web App, 1-Click Downloads & Quick Start
 
 - **Zero-Setup Web App & Live Browser Tour:** [https://cipher-gateway.nelbox.app/](https://cipher-gateway.nelbox.app/) (runs 100% in browser volatile RAM — test prompts, Ghost Twins, Tesseract OCR, jsQR, EXIF GPS strip, `.docx`/`.xlsx`/`.pdf` redaction, SHA-256 tamper proof, and B2B SDK before installing)
