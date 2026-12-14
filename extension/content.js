@@ -29,13 +29,17 @@
   const processedFilesSet = new WeakSet();
 
   // Load state from chrome.storage.local safely
+  let storageReadyPromise = Promise.resolve();
   try {
     if (chrome?.storage?.local) {
-      chrome.storage.local.get(shieldConfig, (res) => {
-        if (!chrome.runtime?.lastError && res) {
-          Object.assign(shieldConfig, res);
-        }
-        updateHudBadge();
+      storageReadyPromise = new Promise((resolve) => {
+        chrome.storage.local.get(shieldConfig, (res) => {
+          if (!chrome.runtime?.lastError && res) {
+            Object.assign(shieldConfig, res);
+          }
+          if (document.body) updateHudBadge();
+          resolve();
+        });
       });
 
       chrome.storage.onChanged.addListener((changes, area) => {
@@ -45,8 +49,8 @@
               shieldConfig[key] = change.newValue;
             }
           }
-          updateHudBadge();
-          if (changes.shield_enabled) {
+          if (document.body) updateHudBadge();
+          if (changes.shield_enabled && document.body) {
             showToast(
               shieldConfig.shield_enabled ? "CipherGateway Shield: ACTIVATED" : "CipherGateway Shield: DISABLED",
               shieldConfig.shield_enabled ? "shield" : "warn",
@@ -57,6 +61,98 @@
       });
     }
   } catch (e) {}
+
+  // ==========================================
+  // SYNCHRONOUS MAIN-WORLD IPC NETWORK BRIDGE
+  // Handles CG_NET_SANITIZE_REQ immediately at document_start (Fail-Closed)
+  // ==========================================
+  const NET_BRIDGE_TIMEOUT_MS = 4000;
+
+  window.addEventListener("message", async (event) => {
+    if (event.source !== window) return;
+    const data = event.data;
+    if (!data || data.source !== "CIPHERGATEWAY_MAIN" || data.type !== "CG_NET_SANITIZE_REQ") return;
+
+    const reqId = data.reqId;
+    const reply = (payloadObj) => {
+      window.postMessage(
+        {
+          source: "CIPHERGATEWAY_ISOLATED",
+          type: "CG_NET_SANITIZE_RES",
+          reqId,
+          ...payloadObj
+        },
+        "*"
+      );
+    };
+
+    try {
+      await storageReadyPromise;
+
+      if (!shieldConfig.shield_enabled) {
+        reply({ ok: true, bypass: true, sanitizedPayload: data.payload, maskedCount: 0 });
+        return;
+      }
+
+      const bgPromise = sendBackgroundMessage({
+        action: "PROCESS_NETWORK_PAYLOAD",
+        payload: data.payload,
+        meta: data.meta || {},
+        maskMode: shieldConfig.ghost_twin_mode ? "synthetic" : "token",
+        policies: {
+          policy_cards: shieldConfig.policy_cards,
+          policy_nid: shieldConfig.policy_nid,
+          policy_secrets: shieldConfig.policy_secrets
+        }
+      });
+
+      const timeoutPromise = new Promise((resolve) =>
+        setTimeout(() => resolve({ error: "Bridge timeout (4000ms)", status: 403 }), NET_BRIDGE_TIMEOUT_MS)
+      );
+
+      const bgRes = await Promise.race([bgPromise, timeoutPromise]);
+
+      if (!bgRes || bgRes.error || bgRes.blocked || !bgRes.success || typeof bgRes.data?.sanitized_payload !== "string") {
+        const blockReason = bgRes?.reason || bgRes?.error || "HTTP 403 Blocked by CipherGateway: Network sanitization failed";
+        try {
+          if (chrome?.storage?.local) {
+            chrome.storage.local.get({ threats_blocked: 0 }, (d) => {
+              chrome.storage.local.set({ threats_blocked: (d?.threats_blocked || 0) + 1 });
+            });
+          }
+        } catch {}
+        if (document.body) showToast(blockReason, "danger", 4500);
+        reply({ ok: false, blocked: true, status: 403, reason: blockReason });
+        return;
+      }
+
+      const resData = bgRes.data;
+      if (resData.token_map && typeof resData.token_map === "object") {
+        Object.assign(tabTokenVault, resData.token_map);
+        if (document.body) updateHudBadge();
+      }
+
+      const count = Number(resData.masking_count || 0);
+      if (count > 0) {
+        try {
+          if (chrome?.storage?.local) {
+            chrome.storage.local.get({ prompts_masked: 0 }, (d) => {
+              chrome.storage.local.set({ prompts_masked: (d?.prompts_masked || 0) + count });
+            });
+          }
+        } catch {}
+        if (document.body) {
+          showToast(`CipherGateway Network Guard: ${count} Secret(s) Masked Before Transmission`, "shield", 3000);
+        }
+      }
+
+      reply({ ok: true, sanitizedPayload: resData.sanitized_payload, maskedCount: count });
+    } catch (err) {
+      const reason = err?.message || "HTTP 403 Blocked by CipherGateway: IPC failure";
+      if (document.body) showToast(reason, "danger", 4500);
+      reply({ ok: false, blocked: true, status: 403, reason });
+    }
+  });
 
   // Helper: Bridge to privileged Background Service Worker
   // Safe against "Extension context invalidated"
@@ -797,11 +893,21 @@
     }
   });
 
-  observer.observe(document.body, {
-    childList: true,
-    subtree: true,
-    characterData: true
-  });
+  function startDomObservers() {
+    if (!document.body) return;
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      characterData: true
+    });
+    updateHudBadge();
+  }
+
+  if (document.body) {
+    startDomObservers();
+  } else {
+    document.addEventListener("DOMContentLoaded", startDomObservers, { once: true });
+  }
 
   // ==========================================
   // IMAGE UPLOAD / PASTE / DROP INTERCEPTION
@@ -1265,7 +1371,9 @@
     true
   );
 
-  // Initial HUD badge setup
-  updateHudBadge();
+  // Initial HUD badge setup (deferred safely until body exists at document_start)
+  if (document.body) {
+    updateHudBadge();
+  }
   console.log("[CipherGateway] Enterprise Interceptor Active on", window.location.hostname);
 })();

@@ -636,6 +636,101 @@ function tokenizePromptLocal(rawText, opts = {}) {
   };
 }
 
+const SKIP_JSON_KEYS = new Set([
+  "id", "message_id", "parent_message_id", "conversation_id",
+  "model", "action", "timezone_offset_min", "role"
+]);
+
+function sanitizePayloadDeepLocal(rawBody, meta = {}, opts = {}) {
+  const t0 = performance.now();
+  if (typeof rawBody !== "string") {
+    throw new Error("Invalid non-string network payload");
+  }
+  const tokenMap = {};
+  let totalMasked = 0;
+
+  function sanitizeLeafString(str) {
+    if (typeof str !== "string" || str.length < 4) return str;
+    const trimmed = str.trim();
+    if (!trimmed) return str;
+    if ((trimmed.startsWith("{") && trimmed.endsWith("}")) || (trimmed.startsWith("[") && trimmed.endsWith("]"))) {
+      try {
+        const inner = JSON.parse(trimmed);
+        return JSON.stringify(walkValue(inner, ""));
+      } catch {}
+    }
+    const inj = analyzePromptInjectionLocal(str);
+    if (inj.is_blocked) {
+      const err = new Error(inj.reason || "Adversarial Injection Quarantined");
+      err.isBlocked = true;
+      throw err;
+    }
+    const res = tokenizePromptLocal(str, opts);
+    if (!res || typeof res.sanitized_prompt !== "string") {
+      throw new Error("DLP tokenizer returned invalid result");
+    }
+    if (res.token_map && typeof res.token_map === "object") {
+      Object.assign(tokenMap, res.token_map);
+    }
+    totalMasked += Number(res.masking_count || 0);
+    return res.sanitized_prompt;
+  }
+
+  function walkValue(node, keyName) {
+    if (typeof node === "string") {
+      if (SKIP_JSON_KEYS.has(String(keyName || "").toLowerCase())) return node;
+      return sanitizeLeafString(node);
+    }
+    if (Array.isArray(node)) {
+      return node.map((item) => walkValue(item, keyName));
+    }
+    if (node && typeof node === "object") {
+      const out = {};
+      for (const [k, v] of Object.entries(node)) {
+        out[k] = walkValue(v, k);
+      }
+      return out;
+    }
+    return node;
+  }
+
+  const trimmed = rawBody.trim();
+  const contentType = String(meta?.contentType || "").toLowerCase();
+  let sanitizedPayload;
+
+  if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+    try {
+      const parsed = JSON.parse(rawBody);
+      sanitizedPayload = JSON.stringify(walkValue(parsed, ""));
+    } catch (err) {
+      if (err && err.isBlocked) throw err;
+      sanitizedPayload = sanitizeLeafString(rawBody);
+    }
+  } else if (contentType.includes("x-www-form-urlencoded") || rawBody.includes("f.req=")) {
+    const params = new URLSearchParams(rawBody);
+    const nextParams = new URLSearchParams();
+    for (const [k, v] of params.entries()) {
+      nextParams.append(k, sanitizeLeafString(v));
+    }
+    sanitizedPayload = nextParams.toString();
+  } else {
+    sanitizedPayload = sanitizeLeafString(rawBody);
+  }
+
+  if (typeof sanitizedPayload !== "string") {
+    throw new Error("Sanitized payload is not a string");
+  }
+
+  return {
+    status: "SECURED_NET",
+    sanitized_payload: sanitizedPayload,
+    masking_count: totalMasked,
+    token_map: tokenMap,
+    latency_ms: Number((performance.now() - t0).toFixed(2)),
+    engine_mode: "EDGE"
+  };
+}
+
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   if (request.action === "CHECK_HEALTH") {
     fetchWithTimeout(`${GATEWAY_BASE}/health`, { method: "GET" }, 1500)
@@ -665,12 +760,31 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     const opts = request.policies || {};
     const policiesAllEnabled = opts.policy_cards !== false && opts.policy_nid !== false && opts.policy_secrets !== false;
     const runEdgePrompt = () => {
-      const prompt = request.prompt || "";
-      const inj = analyzePromptInjectionLocal(prompt);
-      if (inj.is_blocked) {
-        sendResponse({ success: false, blocked: true, reason: inj.reason });
-      } else {
-        sendResponse({ success: true, data: tokenizePromptLocal(prompt, { maskMode, ...opts }) });
+      try {
+        const prompt = request.prompt || "";
+        const inj = analyzePromptInjectionLocal(prompt);
+        if (inj.is_blocked) {
+          sendResponse({ success: false, blocked: true, status: 403, reason: inj.reason });
+          return;
+        }
+        const data = tokenizePromptLocal(prompt, { maskMode, ...opts });
+        if (!data || typeof data.sanitized_prompt !== "string") {
+          sendResponse({
+            success: false,
+            blocked: true,
+            status: 403,
+            reason: "HTTP 403 Blocked by CipherGateway: Sanitization returned empty result (Fail-Closed)"
+          });
+          return;
+        }
+        sendResponse({ success: true, data });
+      } catch (err) {
+        sendResponse({
+          success: false,
+          blocked: true,
+          status: 403,
+          reason: `HTTP 403 Blocked by CipherGateway: ${err?.message || "Edge DLP failure (Fail-Closed)"}`
+        });
       }
     };
 
@@ -715,6 +829,27 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
       })
       .catch(runEdgePrompt);
     return true;
+  }
+
+  if (request.action === "PROCESS_NETWORK_PAYLOAD") {
+    try {
+      const maskMode = request.maskMode === "synthetic" ? "synthetic" : "token";
+      const opts = request.policies || {};
+      const res = sanitizePayloadDeepLocal(
+        request.payload,
+        request.meta || {},
+        { maskMode, ...opts }
+      );
+      sendResponse({ success: true, data: res });
+    } catch (err) {
+      sendResponse({
+        success: false,
+        blocked: true,
+        status: 403,
+        reason: err?.message || "HTTP 403 Blocked by CipherGateway: Network DLP failure (Fail-Closed)"
+      });
+    }
+    return false;
   }
 
   if (request.action === "PROCESS_FILE") {
