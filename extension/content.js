@@ -535,7 +535,8 @@
   async function processPromptText(rawText) {
     if (!rawText || !rawText.trim()) return null;
 
-    const bgRes = await sendBackgroundMessage({
+    const timeoutMs = 4000;
+    const bgPromise = sendBackgroundMessage({
       action: "PROCESS_PROMPT",
       prompt: rawText,
       maskMode: shieldConfig.ghost_twin_mode ? "synthetic" : "token",
@@ -545,28 +546,36 @@
         policy_secrets: shieldConfig.policy_secrets
       }
     });
+    const timeoutPromise = new Promise((_, reject) =>
+      setTimeout(() => reject(new Error("Sanitization timed out after 4000ms (Fail-Closed)")), timeoutMs)
+    );
 
-    if (bgRes && !bgRes.error) {
-      if (bgRes.blocked) {
-        return { blocked: true, reason: bgRes.reason || "Adversarial Injection Detected" };
-      }
-      if (bgRes.success && bgRes.data) {
-        const data = bgRes.data;
-        if (data.token_map && typeof data.token_map === "object") {
-          Object.assign(tabTokenVault, data.token_map);
-          updateHudBadge();
-        }
-        return {
-          blocked: false,
-          sanitized_prompt: data.sanitized_prompt || data.masked_text || rawText,
-          masking_count: data.masking_count || 0,
-          token_map: data.token_map || {},
-          threats: data.detected_threats || []
-        };
-      }
+    const bgRes = await Promise.race([bgPromise, timeoutPromise]);
+
+    if (!bgRes || bgRes.error) {
+      throw new Error(bgRes?.error || "IPC bridge returned empty response (Fail-Closed)");
     }
 
-    return runBrowserOfflineDlp(rawText);
+    if (bgRes.blocked) {
+      return { blocked: true, reason: bgRes.reason || "HTTP 403 Blocked by CipherGateway" };
+    }
+
+    if (bgRes.success && bgRes.data && typeof (bgRes.data.sanitized_prompt ?? bgRes.data.masked_text) === "string") {
+      const data = bgRes.data;
+      if (data.token_map && typeof data.token_map === "object") {
+        Object.assign(tabTokenVault, data.token_map);
+        updateHudBadge();
+      }
+      return {
+        blocked: false,
+        sanitized_prompt: data.sanitized_prompt ?? data.masked_text,
+        masking_count: Number(data.masking_count || 0),
+        token_map: data.token_map || {},
+        threats: data.detected_threats || []
+      };
+    }
+
+    throw new Error("Sanitization engine returned invalid payload (Fail-Closed)");
   }
 
   function normalizeBengaliDigits(str) {
@@ -672,9 +681,9 @@
     try {
       const result = await processPromptText(originalText);
 
-      if (!result) {
+      if (!result || typeof result !== "object") {
+        showToast("HTTP 403 Blocked by CipherGateway: Sanitization unavailable (Fail-Closed)", "danger", 5000);
         isInterceptingPrompt = false;
-        triggerSubmit();
         return;
       }
 
@@ -687,6 +696,12 @@
             });
           }
         } catch (e) {}
+        isInterceptingPrompt = false;
+        return;
+      }
+
+      if (typeof result.sanitized_prompt !== "string") {
+        showToast("HTTP 403 Blocked by CipherGateway: Invalid sanitized prompt (Fail-Closed)", "danger", 5000);
         isInterceptingPrompt = false;
         return;
       }
@@ -719,9 +734,10 @@
         triggerSubmit();
       }
     } catch (err) {
-      console.error("[CipherGateway] Interception error:", err);
+      console.error("[CipherGateway] Fail-Closed Interception abort:", err);
+      showToast(`HTTP 403 Blocked by CipherGateway: ${err?.message || "Interception failed (Fail-Closed)"}`, "danger", 5000);
       isInterceptingPrompt = false;
-      triggerSubmit();
+      return;
     }
   }
 
@@ -1024,10 +1040,11 @@
         return { status: "ALLOWED", file: processedFile, isRedacted };
       }
     } catch (err) {
-      console.log("[CipherGateway] Local vision fallback:", err?.message || err);
+      console.log("[CipherGateway] Local vision error:", err?.message || err);
     }
 
-    return { status: "PASSTHROUGH", file };
+    showToast("HTTP 403 Blocked by CipherGateway: Image scan failed or offline (Fail-Closed)", "danger", 5000);
+    return { status: "BLOCKED", reason: "HTTP 403 Blocked by CipherGateway: Image scan failed or timed out (Fail-Closed)" };
   }
 
   const SUPPORTED_TEXT_EXTS = [
@@ -1113,9 +1130,10 @@
         return { status: "ALLOWED", file: safeFile };
       }
     } catch (err) {
-      console.log("[CipherGateway] File scan fallback:", err?.message || err);
+      console.log("[CipherGateway] File scan error:", err?.message || err);
     }
-    return { status: "PASSTHROUGH", file };
+    showToast("HTTP 403 Blocked by CipherGateway: File scan failed or timed out (Fail-Closed)", "danger", 5000);
+    return { status: "BLOCKED", reason: "HTTP 403 Blocked by CipherGateway: File scan failed or timed out (Fail-Closed)" };
   }
 
   function isPdfFile(file) {
@@ -1147,7 +1165,8 @@
         return { status: "ALLOWED", file: safeFile };
       }
     } catch {}
-    return { status: "PASSTHROUGH", file };
+    showToast("HTTP 403 Blocked by CipherGateway: PDF redactor offline or failed (Fail-Closed)", "danger", 5000);
+    return { status: "BLOCKED", reason: "HTTP 403 Blocked by CipherGateway: PDF redactor failed or timed out (Fail-Closed)" };
   }
 
   async function processOfficeFile(file) {
@@ -1178,7 +1197,8 @@
         return { status: "ALLOWED", file: safeFile };
       }
     } catch {}
-    return { status: "PASSTHROUGH", file };
+    showToast("HTTP 403 Blocked by CipherGateway: Office sanitizer offline or failed (Fail-Closed)", "danger", 5000);
+    return { status: "BLOCKED", reason: "HTTP 403 Blocked by CipherGateway: Office sanitizer failed or timed out (Fail-Closed)" };
   }
 
   async function processIncomingFile(file) {
