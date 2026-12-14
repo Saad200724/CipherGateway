@@ -1,7 +1,8 @@
+import asyncio
 import json
 import os
 import time
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any, List, Optional, Tuple
 import httpx
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field
@@ -12,6 +13,48 @@ from .vault import vault_instance
 from .telemetry import telemetry_hub
 
 proxy_router = APIRouter()
+
+SANITIZE_TIMEOUT_SEC: float = 4.0
+
+
+async def sanitize_text_fail_closed(
+    text: str,
+    session_id: str,
+    mask_mode: str = "token",
+    timeout_sec: Optional[float] = None,
+) -> Tuple[Dict[str, Any], List[Dict[str, Any]], str, List[Dict[str, Any]]]:
+    """
+    Runs prompt injection analysis + DLP threat scanning + RAM masking inside a
+    strict timeout-guarded worker. Aborts Fail-Closed (HTTP 403) if the scanner
+    raises an exception, times out, or returns null/invalid data.
+    """
+    effective_timeout = timeout_sec if timeout_sec is not None else SANITIZE_TIMEOUT_SEC
+
+    def _run():
+        inj = analyze_prompt_injection(text)
+        if not isinstance(inj, dict) or "is_blocked" not in inj:
+            raise ValueError("Invalid injection shield result")
+        if inj["is_blocked"]:
+            return inj, [], "", []
+        threats = detect_all_threats(text)
+        if not isinstance(threats, list):
+            raise ValueError("Invalid DLP threat list")
+        sanitized, applied = vault_instance.mask_text(text, threats, session_id, mode=mask_mode or "token")
+        if not isinstance(sanitized, str) or not isinstance(applied, list):
+            raise ValueError("Invalid vault mask output")
+        return inj, threats, sanitized, applied
+
+    try:
+        return await asyncio.wait_for(asyncio.to_thread(_run), timeout=effective_timeout)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "error": "CIPHERGATEWAY_FAIL_CLOSED_BLOCK",
+                "message": f"HTTP 403 Blocked by CipherGateway: Sanitization failed or timed out ({type(exc).__name__})",
+                "reason": str(exc) or type(exc).__name__,
+            },
+        )
 
 OLLAMA_BASE = "http://127.0.0.1:11434"
 OLLAMA_UPSTREAM = f"{OLLAMA_BASE}/v1"
@@ -95,7 +138,9 @@ async def intercept_inspect(payload: InterceptRequest):
     session_id = payload.session_id or vault_instance.create_session()
     raw_text = payload.prompt
 
-    injection_analysis = analyze_prompt_injection(raw_text)
+    injection_analysis, all_threats, sanitized_prompt, applied_maskings = await sanitize_text_fail_closed(
+        raw_text, session_id, mask_mode=payload.mask_mode or "token"
+    )
     if injection_analysis["is_blocked"]:
         latency_ms = (time.time() - start_time) * 1000
         await telemetry_hub.record_event(
@@ -117,11 +162,6 @@ async def intercept_inspect(payload: InterceptRequest):
                 "latency_ms": round(latency_ms, 2),
             },
         )
-
-    all_threats = detect_all_threats(raw_text)
-    sanitized_prompt, applied_maskings = vault_instance.mask_text(
-        raw_text, all_threats, session_id, mode=payload.mask_mode or "token"
-    )
 
     telemetry_hub.record_wiretap(
         channel=f"INTERCEPT -> {payload.upstream_target}",
@@ -239,7 +279,21 @@ async def standard_openai_proxy(request: Request):
       - Authorization header forwarding for cloud LLM APIs
     """
     start_time = time.time()
-    body = await request.json()
+    raw_bytes = await request.body()
+    try:
+        body = json.loads(raw_bytes.decode("utf-8")) if raw_bytes else {}
+        if not isinstance(body, dict):
+            raise ValueError("Request body must be a JSON object")
+    except Exception as exc:
+        return Response(
+            status_code=403,
+            content=json.dumps({
+                "error": "CIPHERGATEWAY_FAIL_CLOSED_BLOCK",
+                "message": f"HTTP 403 Blocked by CipherGateway: Malformed proxy payload ({type(exc).__name__})",
+            }),
+            media_type="application/json",
+        )
+
     messages = body.get("messages", [])
     session_id = request.headers.get("x-cipher-session") or vault_instance.create_session()
     upstream_mode = _resolve_upstream_url(request.headers.get("x-cipher-upstream", "ollama"))
@@ -250,49 +304,65 @@ async def standard_openai_proxy(request: Request):
     total_masked = 0
     outbound_preview_parts: List[str] = []
 
-    for msg in messages:
-        if msg.get("role") == "user":
-            raw_content = msg.get("content", "")
-            if isinstance(raw_content, list):
-                new_parts = []
-                for part in raw_content:
-                    if isinstance(part, dict) and part.get("type") == "text":
-                        txt = part.get("text", "")
-                        inj = analyze_prompt_injection(txt)
-                        if inj["is_blocked"]:
-                            latency_ms = (time.time() - start_time) * 1000
-                            await telemetry_hub.record_event("INJECTION_BLOCKED", {"risk_score": inj["risk_score"]}, latency_ms)
-                            return Response(
-                                status_code=403,
-                                content=json.dumps({"error": "CIPHERGATEWAY_BLOCK: Injection Attack Blocked", "reasons": inj["reasons"]}),
-                                media_type="application/json",
+    try:
+        for msg in messages:
+            if msg.get("role") == "user":
+                raw_content = msg.get("content", "")
+                if isinstance(raw_content, list):
+                    new_parts = []
+                    for part in raw_content:
+                        if isinstance(part, dict) and part.get("type") == "text":
+                            txt = part.get("text", "")
+                            inj, _threats, sanitized_txt, applied = await sanitize_text_fail_closed(
+                                txt, session_id, mask_mode=mask_mode
                             )
-                        threats = detect_all_threats(txt)
-                        sanitized_txt, applied = vault_instance.mask_text(txt, threats, session_id, mode=mask_mode)
-                        total_masked += len(applied)
-                        outbound_preview_parts.append(sanitized_txt)
-                        new_parts.append({**part, "text": sanitized_txt})
-                    else:
-                        new_parts.append(part)
-                modified_messages.append({**msg, "content": new_parts})
-            else:
-                txt = str(raw_content or "")
-                inj = analyze_prompt_injection(txt)
-                if inj["is_blocked"]:
-                    latency_ms = (time.time() - start_time) * 1000
-                    await telemetry_hub.record_event("INJECTION_BLOCKED", {"risk_score": inj["risk_score"]}, latency_ms)
-                    return Response(
-                        status_code=403,
-                        content=json.dumps({"error": "CIPHERGATEWAY_BLOCK: Injection Attack Blocked", "reasons": inj["reasons"]}),
-                        media_type="application/json",
+                            if inj["is_blocked"]:
+                                latency_ms = (time.time() - start_time) * 1000
+                                await telemetry_hub.record_event("INJECTION_BLOCKED", {"risk_score": inj["risk_score"]}, latency_ms)
+                                return Response(
+                                    status_code=403,
+                                    content=json.dumps({"error": "CIPHERGATEWAY_BLOCK: Injection Attack Blocked", "reasons": inj["reasons"]}),
+                                    media_type="application/json",
+                                )
+                            total_masked += len(applied)
+                            outbound_preview_parts.append(sanitized_txt)
+                            new_parts.append({**part, "text": sanitized_txt})
+                        else:
+                            new_parts.append(part)
+                    modified_messages.append({**msg, "content": new_parts})
+                else:
+                    txt = str(raw_content or "")
+                    inj, _threats, sanitized_content, applied = await sanitize_text_fail_closed(
+                        txt, session_id, mask_mode=mask_mode
                     )
-                threats = detect_all_threats(txt)
-                sanitized_content, applied = vault_instance.mask_text(txt, threats, session_id, mode=mask_mode)
-                total_masked += len(applied)
-                outbound_preview_parts.append(sanitized_content)
-                modified_messages.append({**msg, "content": sanitized_content})
-        else:
-            modified_messages.append(msg)
+                    if inj["is_blocked"]:
+                        latency_ms = (time.time() - start_time) * 1000
+                        await telemetry_hub.record_event("INJECTION_BLOCKED", {"risk_score": inj["risk_score"]}, latency_ms)
+                        return Response(
+                            status_code=403,
+                            content=json.dumps({"error": "CIPHERGATEWAY_BLOCK: Injection Attack Blocked", "reasons": inj["reasons"]}),
+                            media_type="application/json",
+                        )
+                    total_masked += len(applied)
+                    outbound_preview_parts.append(sanitized_content)
+                    modified_messages.append({**msg, "content": sanitized_content})
+            else:
+                modified_messages.append(msg)
+    except HTTPException as exc:
+        return Response(
+            status_code=exc.status_code,
+            content=json.dumps(exc.detail),
+            media_type="application/json",
+        )
+    except Exception as exc:
+        return Response(
+            status_code=403,
+            content=json.dumps({
+                "error": "CIPHERGATEWAY_FAIL_CLOSED_BLOCK",
+                "message": f"HTTP 403 Blocked by CipherGateway: Proxy sanitization error ({type(exc).__name__})",
+            }),
+            media_type="application/json",
+        )
 
     body["messages"] = modified_messages
     outbound_summary = "\n".join(outbound_preview_parts)
@@ -352,7 +422,11 @@ async def standard_openai_proxy(request: Request):
     if upstream_mode == OLLAMA_UPSTREAM:
         body["model"] = await _resolve_ollama_model(body.get("model", "qwen2.5-coder:7b"))
 
-    forward_headers = {"Content-Type": "application/json"}
+    sanitized_bytes = json.dumps(body, ensure_ascii=False).encode("utf-8")
+    forward_headers = {
+        "Content-Type": "application/json",
+        "Content-Length": str(len(sanitized_bytes)),
+    }
     auth_hdr = request.headers.get("authorization")
     if auth_hdr:
         forward_headers["Authorization"] = auth_hdr
@@ -360,7 +434,7 @@ async def standard_openai_proxy(request: Request):
     upstream_url = f"{upstream_mode}/chat/completions"
     try:
         async with httpx.AsyncClient(timeout=60.0) as client:
-            resp = await client.post(upstream_url, json=body, headers=forward_headers)
+            resp = await client.post(upstream_url, content=sanitized_bytes, headers=forward_headers)
             data = resp.json()
 
             if should_demask and "choices" in data:
