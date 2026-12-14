@@ -9,6 +9,7 @@ never leaves local infrastructure in plaintext.
   Option 3 (Direct Call): safe = CipherGatewayClient().chat("Evaluate KYC for ...")
 """
 
+import asyncio
 import json
 import os
 import sys
@@ -86,12 +87,33 @@ class CipherGatewayClient:
         return res.json()
 
 
+def _sanitize_middleware_text(val: str, sid: str, mode: str) -> Tuple[Optional[List[str]], str]:
+    """Runs synchronous prompt injection check + DLP detection + RAM masking."""
+    from core.detector import detect_all_threats
+    from core.injection_shield import analyze_prompt_injection
+    from core.vault import vault_instance
+
+    inj = analyze_prompt_injection(val)
+    if not isinstance(inj, dict) or "is_blocked" not in inj:
+        raise ValueError("Invalid injection analysis output")
+    if inj["is_blocked"]:
+        return list(inj.get("reasons") or ["Blocked by CipherGateway"]), val
+    threats = detect_all_threats(val)
+    if not isinstance(threats, list):
+        raise ValueError("Invalid DLP threat result")
+    sanitized, _ = vault_instance.mask_text(val, threats, sid, mode=mode)
+    if not isinstance(sanitized, str):
+        raise ValueError("Invalid vault sanitized string")
+    return None, sanitized
+
+
 class CipherGatewayMiddleware:
     """
     1-Line ASGI Middleware for FastAPI / Starlette Fintech & Enterprise Backends:
         app.add_middleware(CipherGatewayMiddleware)
-    Automatically blocks prompt injections (HTTP 403) and tokenizes KYC/PII fields
-    in JSON POST request payloads before route handlers forward data to AI providers.
+    Buffers full request body, enforces strict Fail-Closed sanitization (HTTP 403 on
+    injection, timeout, error, or null result), recalculates Content-Length, and never
+    forwards raw unmasked payloads downstream.
     """
 
     def __init__(
@@ -100,11 +122,13 @@ class CipherGatewayMiddleware:
         token: Optional[str] = None,
         ghost_mode: bool = False,
         protected_fields: Optional[List[str]] = None,
+        timeout_sec: float = 4.0,
     ):
         self.app = app
         self.token = token
         self.ghost_mode = ghost_mode
         self.protected_fields = set(protected_fields or ["prompt", "query", "message", "text", "kyc_notes"])
+        self.timeout_sec = timeout_sec
 
     async def __call__(self, scope: Dict[str, Any], receive: Any, send: Any) -> None:
         if scope.get("type") != "http" or scope.get("method") not in ("POST", "PUT", "PATCH"):
@@ -131,32 +155,75 @@ class CipherGatewayMiddleware:
                 break
 
         raw_body = b"".join(body_chunks)
-        new_body = raw_body
-        try:
-            from core.detector import detect_all_threats
-            from core.injection_shield import analyze_prompt_injection
+
+        async def _send_403(err_code: str, message: str, extra: Optional[Dict[str, Any]] = None) -> None:
+            payload = {"error": err_code, "message": message}
+            if extra:
+                payload.update(extra)
+            err_bytes = json.dumps(payload).encode("utf-8")
+            await send({
+                "type": "http.response.start",
+                "status": 403,
+                "headers": [
+                    (b"content-type", b"application/json"),
+                    (b"content-length", str(len(err_bytes)).encode("ascii")),
+                ],
+            })
+            await send({"type": "http.response.body", "body": err_bytes})
+
+        def _process_buffered_json() -> Tuple[Optional[List[str]], bytes]:
             from core.vault import vault_instance
 
+            if not raw_body:
+                return None, raw_body
             payload = json.loads(raw_body.decode("utf-8"))
-            if isinstance(payload, dict):
-                sid = vault_instance.create_session()
-                for field in self.protected_fields:
-                    val = payload.get(field)
-                    if isinstance(val, str) and val.strip():
-                        inj = analyze_prompt_injection(val)
-                        if inj["is_blocked"]:
-                            err = json.dumps({"error": "CIPHERGATEWAY_MIDDLEWARE_BLOCK", "reasons": inj["reasons"]}).encode("utf-8")
-                            await send({"type": "http.response.start", "status": 403, "headers": [(b"content-type", b"application/json")]})
-                            await send({"type": "http.response.body", "body": err})
-                            return
-                        threats = detect_all_threats(val)
-                        sanitized, _ = vault_instance.mask_text(
-                            val, threats, sid, mode="synthetic" if self.ghost_mode else "token"
-                        )
-                        payload[field] = sanitized
-                new_body = json.dumps(payload).encode("utf-8")
-        except Exception:
-            new_body = raw_body
+            if not isinstance(payload, dict):
+                return None, raw_body
+            sid = vault_instance.create_session()
+            mode = "synthetic" if self.ghost_mode else "token"
+            for field in self.protected_fields:
+                val = payload.get(field)
+                if isinstance(val, str) and val.strip():
+                    blocked_reasons, sanitized = _sanitize_middleware_text(val, sid, mode)
+                    if blocked_reasons is not None:
+                        return blocked_reasons, b""
+                    if not isinstance(sanitized, str):
+                        raise ValueError("Sanitization returned null/non-string")
+                    payload[field] = sanitized
+            return None, json.dumps(payload).encode("utf-8")
+
+        try:
+            blocked_reasons, new_body = await asyncio.wait_for(
+                asyncio.to_thread(_process_buffered_json),
+                timeout=self.timeout_sec,
+            )
+        except Exception as exc:
+            await _send_403(
+                "CIPHERGATEWAY_FAIL_CLOSED_BLOCK",
+                f"HTTP 403 Blocked by CipherGateway: Middleware sanitization failed or timed out ({type(exc).__name__})",
+            )
+            return
+
+        if blocked_reasons is not None:
+            await _send_403(
+                "CIPHERGATEWAY_MIDDLEWARE_BLOCK",
+                "HTTP 403 Blocked by CipherGateway: Prompt injection detected",
+                {"reasons": blocked_reasons},
+            )
+            return
+
+        if not isinstance(new_body, (bytes, bytearray)):
+            await _send_403(
+                "CIPHERGATEWAY_FAIL_CLOSED_BLOCK",
+                "HTTP 403 Blocked by CipherGateway: Invalid buffered body",
+            )
+            return
+
+        new_headers = [
+            (k, v) for (k, v) in scope.get("headers", []) if k.lower() != b"content-length"
+        ]
+        new_headers.append((b"content-length", str(len(new_body)).encode("ascii")))
+        mutated_scope = {**scope, "headers": new_headers}
 
         delivered = False
 
@@ -164,10 +231,10 @@ class CipherGatewayMiddleware:
             nonlocal delivered
             if not delivered:
                 delivered = True
-                return {"type": "http.request", "body": new_body, "more_body": False}
+                return {"type": "http.request", "body": bytes(new_body), "more_body": False}
             return {"type": "http.disconnect"}
 
-        await self.app(scope, sanitized_receive, send)
+        await self.app(mutated_scope, sanitized_receive, send)
 
 
 if __name__ == "__main__":
