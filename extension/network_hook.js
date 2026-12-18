@@ -320,4 +320,23 @@
         });
     };
   }
+
+  // Attach detached dynamically-created <input type="file"> (used by Gemini/ChatGPT upload buttons)
+  // so the ISOLATED-world capture-phase `change` listener can intercept selected files before upload.
+  if (typeof HTMLInputElement !== "undefined" && HTMLInputElement.prototype && typeof HTMLInputElement.prototype.click === "function") {
+    const ORIG_INPUT_CLICK = HTMLInputElement.prototype.click;
+    HTMLInputElement.prototype.click = function () {
+      try {
+        if (this && String(this.type || "").toLowerCase() === "file" && !this.isConnected) {
+          const host = document.body || document.documentElement;
+          if (host) {
+            this.style.display = "none";
+            this.setAttribute("data-cg-attached", "1");
+            host.appendChild(this);
+          }
+        }
+      } catch (_e) {}
+      return ORIG_INPUT_CLICK.apply(this, arguments);
+    };
+  }
 })();

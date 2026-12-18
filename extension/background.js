@@ -1010,7 +1010,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         const res = await fetchWithTimeout(`${GATEWAY_BASE}/api/gateway/process-image`, {
           method: "POST",
           body: formData
-        }, 6000);
+        }, 25000);
 
         if (res.status === 403) {
           const errData = await res.json().catch(() => ({}));

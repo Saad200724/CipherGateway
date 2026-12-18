@@ -1297,8 +1297,8 @@
     true
   );
 
-  // 2. Intercept Paste event (Clipboard image or file paste)
-  document.addEventListener(
+  // 2. Intercept Paste event (Clipboard image or file paste) on window capture phase
+  window.addEventListener(
     "paste",
     async (e) => {
       if (isInternalDispatch) return;
@@ -1308,21 +1308,26 @@
 
       const items = Array.from(clipboardData.items || []);
       const fileItem = items.find((item) => item.kind === "file");
+      const rawFile = fileItem ? fileItem.getAsFile() : (clipboardData.files && clipboardData.files[0]);
+      if (!needsFileInterception(rawFile)) return;
 
-      if (fileItem) {
-        const file = fileItem.getAsFile();
-        if (!needsFileInterception(file)) return;
+      const pasteTarget =
+        (typeof e.composedPath === "function" && e.composedPath()[0]) ||
+        findPromptInput() ||
+        e.target ||
+        document.body;
 
-        e.preventDefault();
-        e.stopImmediatePropagation();
+      e.preventDefault();
+      e.stopImmediatePropagation();
 
-        const res = await processIncomingFile(file);
-        if (res.status === "BLOCKED") return;
+      const res = await processIncomingFile(rawFile);
+      if (res.status === "BLOCKED") return;
 
-        const safeFile = res.file;
-        const dt = new DataTransfer();
-        dt.items.add(safeFile);
+      const safeFile = res.file;
+      const dt = new DataTransfer();
+      dt.items.add(safeFile);
 
+      if (pasteTarget === document.body || pasteTarget === document) {
         const fileInput = findFileInput();
         if (fileInput) {
           try {
@@ -1332,27 +1337,28 @@
             fileInput.dispatchEvent(new Event("input", { bubbles: true }));
           } catch (err) {}
         }
+      }
 
-        // Re-dispatch synthetic paste event onto the active target
-        const target = e.target || findPromptInput() || document.body;
-        isInternalDispatch = true;
-        try {
-          const pasteEvt = new ClipboardEvent("paste", {
-            bubbles: true,
-            cancelable: true,
-            clipboardData: dt
-          });
-          target.dispatchEvent(pasteEvt);
-        } finally {
-          setTimeout(() => { isInternalDispatch = false; }, 300);
-        }
+      // Re-dispatch synthetic paste event onto the exact active editor node
+      const target = pasteTarget || findPromptInput() || document.body;
+      isInternalDispatch = true;
+      try {
+        const pasteEvt = new ClipboardEvent("paste", {
+          bubbles: true,
+          cancelable: true,
+          composed: true,
+          clipboardData: dt
+        });
+        target.dispatchEvent(pasteEvt);
+      } finally {
+        setTimeout(() => { isInternalDispatch = false; }, 300);
       }
     },
     true
   );
 
-  // 3. Intercept Drag & Drop (Images + .env / .csv / .log / .txt / .json / code files)
-  document.addEventListener(
+  // 3. Intercept Drag & Drop (Images + .env / .csv / .log / .txt / .json / code files) on window capture phase
+  window.addEventListener(
     "drop",
     async (e) => {
       if (isInternalDispatch) return;
