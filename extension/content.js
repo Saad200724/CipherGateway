@@ -261,7 +261,19 @@
     });
   }
 
-  // Helper: Convert base64 string back to File
+  // Helper: Convert base64 string back to File with MIME-consistent extension
+  function normalizeMediaFilename(filename, mimeType) {
+    let name = String(filename || "upload.png");
+    if (mimeType === "image/png") {
+      if (/\.(jpe?g|webp)$/i.test(name)) name = name.replace(/\.(jpe?g|webp)$/i, ".png");
+      else if (!/\.png$/i.test(name)) name = `${name}.png`;
+    } else if (mimeType === "image/jpeg") {
+      if (/\.(png|webp)$/i.test(name)) name = name.replace(/\.(png|webp)$/i, ".jpg");
+      else if (!/\.jpe?g$/i.test(name)) name = `${name}.jpg`;
+    }
+    return name;
+  }
+
   function base64ToFile(base64, filename, mimeType) {
     const byteChars = atob(base64);
     const byteNumbers = new Array(byteChars.length);
@@ -269,7 +281,7 @@
       byteNumbers[i] = byteChars.charCodeAt(i);
     }
     const byteArray = new Uint8Array(byteNumbers);
-    return new File([byteArray], filename, { type: mimeType });
+    return new File([byteArray], normalizeMediaFilename(filename, mimeType), { type: mimeType });
   }
 
   // ==========================================

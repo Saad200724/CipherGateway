@@ -209,13 +209,16 @@
 
   const sanitizedFileMarks = typeof WeakSet !== "undefined" ? new WeakSet() : null;
   const sanitizedSignatures = new Set();
+  const sanitizedSizes = new Set();
 
   if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
     window.addEventListener("message", (event) => {
       if (event.source !== window) return;
       const d = event.data;
       if (d && d.source === "CIPHERGATEWAY_ISOLATED" && d.type === "CG_MARK_SANITIZED") {
-        sanitizedSignatures.add(`${d.name || ""}|${Number(d.size || 0)}`);
+        const sz = Number(d.size || 0);
+        sanitizedSignatures.add(`${d.name || ""}|${sz}`);
+        if (sz > 0) sanitizedSizes.add(sz);
       }
     });
   }
@@ -331,16 +334,20 @@
     if (!item) return;
     try {
       if (sanitizedFileMarks && typeof item === "object") sanitizedFileMarks.add(item);
+      const sz = Number(item.size || 0);
       const sigName = String(item.name || fallbackName || "");
-      sanitizedSignatures.add(`${sigName}|${Number(item.size || 0)}`);
+      sanitizedSignatures.add(`${sigName}|${sz}`);
+      if (sz > 0) sanitizedSizes.add(sz);
     } catch (_e) {}
   }
 
   function isAlreadySanitizedItem(item, fallbackName) {
     if (!item) return false;
     if (sanitizedFileMarks && sanitizedFileMarks.has(item)) return true;
+    const sz = Number(item.size || 0);
+    if (sz > 0 && sanitizedSizes.has(sz)) return true;
     const sigName = String(item.name || fallbackName || "");
-    if (sigName && sanitizedSignatures.has(`${sigName}|${Number(item.size || 0)}`)) return true;
+    if (sigName && sanitizedSignatures.has(`${sigName}|${sz}`)) return true;
     return false;
   }
 
@@ -443,6 +450,12 @@
         return ORIG_FETCH(input, init);
       }
 
+      const fetchHeadersSrc = (init && init.headers) || (input && typeof input === "object" && input.headers) || null;
+      const googUploadCmd = extractHeader(fetchHeadersSrc, "x-goog-upload-command");
+      if (googUploadCmd && init && init.body && isAlreadySanitizedItem(init.body, init.body.name)) {
+        return ORIG_FETCH(input, init);
+      }
+
       if (init && init.body !== undefined && init.body !== null) {
         const binRes = await sanitizeBinaryOrMultipartBody(init.body);
         if (binRes.handled) {
@@ -513,6 +526,7 @@
       this._cgHeaders = [];
       this._cgContentType = "";
       this._cgBlocked = false;
+      this._cgIsGoogResumable = false;
       return ORIG_XHR_OPEN.apply(this, arguments);
     };
 
@@ -521,6 +535,9 @@
         const lower = String(name || "").toLowerCase();
         if (lower === "content-type") {
           this._cgContentType = String(value || "");
+        }
+        if (lower === "x-goog-upload-command") {
+          this._cgIsGoogResumable = true;
         }
         if (lower !== "content-length") {
           return ORIG_XHR_SET_HEADER.apply(this, arguments);
@@ -547,6 +564,10 @@
       const urlStr = xhr._cgUrl || "";
 
       if (!shouldInterceptRequest(method, urlStr) || body === undefined || body === null) {
+        return ORIG_XHR_SEND.call(xhr, body);
+      }
+
+      if (xhr._cgIsGoogResumable && body && isAlreadySanitizedItem(body, body.name)) {
         return ORIG_XHR_SEND.call(xhr, body);
       }
 
