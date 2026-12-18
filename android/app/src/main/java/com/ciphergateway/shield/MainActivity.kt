@@ -79,6 +79,7 @@ class MainActivity : AppCompatActivity() {
 
     private val overlaySettingsLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+            prefs.hudVisible = true
             startOrSyncSentinelService(FloatingHudService.ACTION_SHOW_HUD)
             refreshStatusCards()
         }
@@ -223,8 +224,15 @@ class MainActivity : AppCompatActivity() {
                     Uri.parse("package:$packageName")
                 )
                 overlaySettingsLauncher.launch(intent)
+            } else if (prefs.hudVisible) {
+                prefs.hudVisible = false
+                startOrSyncSentinelService(FloatingHudService.ACTION_HIDE_HUD)
+                binding.btnShowHud.text = "Show Float HUD"
+                Toast.makeText(this, "Floating Shield HUD Hidden", Toast.LENGTH_SHORT).show()
             } else {
+                prefs.hudVisible = true
                 startOrSyncSentinelService(FloatingHudService.ACTION_SHOW_HUD)
+                binding.btnShowHud.text = "Hide Float HUD"
                 Toast.makeText(this, "Floating Shield HUD Active", Toast.LENGTH_SHORT).show()
             }
         }
@@ -646,6 +654,21 @@ class MainActivity : AppCompatActivity() {
     private fun processPickedTextFileUri(uri: Uri) {
         try {
             val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return
+            if (bytes.size >= 4 &&
+                bytes[0] == '%'.code.toByte() &&
+                bytes[1] == 'P'.code.toByte() &&
+                bytes[2] == 'D'.code.toByte() &&
+                bytes[3] == 'F'.code.toByte()
+            ) {
+                processPickedPdfUri(uri)
+                return
+            }
+            if (bytes.take(4096).any { it == 0.toByte() }) {
+                lastSanitizedFileText = null
+                binding.tvVisionStatus.text = "BINARY FILE UNSUPPORTED (Use Pick PDF or Pick Image)"
+                Toast.makeText(this, "Binary file detected — use Pick PDF or Pick Image", Toast.LENGTH_LONG).show()
+                return
+            }
             if (bytes.size > FileSanitizer.MAX_FILE_BYTES) {
                 Toast.makeText(this, "File exceeds 2 MB limit", Toast.LENGTH_SHORT).show()
                 return
@@ -673,10 +696,16 @@ class MainActivity : AppCompatActivity() {
     private fun handleIncomingShareIntent(incoming: Intent?) {
         if (incoming?.action != Intent.ACTION_SEND) return
         val mime = incoming.type ?: ""
+        @Suppress("DEPRECATION")
+        val streamUri = incoming.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+        val isPdfUri = streamUri?.toString()?.lowercase()?.endsWith(".pdf") == true
         binding.tabBtnVision.performClick()
-        if (mime.startsWith("image/")) {
-            @Suppress("DEPRECATION")
-            val streamUri = incoming.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+        if (mime == "application/pdf" || (mime == "*/*" && isPdfUri)) {
+            if (streamUri != null) {
+                lastRedactedPdfFile = null
+                processPickedPdfUri(streamUri)
+            }
+        } else if (mime.startsWith("image/")) {
             if (streamUri != null) {
                 processPickedImageUri(streamUri, "shared_screenshot.png")
             }
@@ -688,6 +717,8 @@ class MainActivity : AppCompatActivity() {
                 lastSanitizedFilename = "shared_note.txt"
                 binding.tvVisionStatus.text = "SHARED TEXT MASKED (${res.appliedMaskings.size} secrets)"
                 binding.tvFileOutput.text = res.sanitizedContent
+            } else if (streamUri != null) {
+                processPickedTextFileUri(streamUri)
             }
         }
     }
@@ -971,7 +1002,11 @@ class MainActivity : AppCompatActivity() {
             binding.tvAccessibilityStatus.text =
                 "Tap Enable AI Sentinel to protect ChatGPT, Gemini, Claude & browsers."
         }
-        binding.btnShowHud.text = if (hudPerm) "Show Float HUD" else "Grant HUD Perm"
+        binding.btnShowHud.text = when {
+            !hudPerm -> "Grant HUD Perm"
+            prefs.hudVisible -> "Hide Float HUD"
+            else -> "Show Float HUD"
+        }
 
         val fullStorageOk = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             Environment.isExternalStorageManager()

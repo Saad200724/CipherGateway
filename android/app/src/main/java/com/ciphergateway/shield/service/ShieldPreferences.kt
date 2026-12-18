@@ -46,4 +46,8 @@ class ShieldPreferences(context: Context) {
     var warRoomHost: String
         get() = prefs.getString("war_room_host", "") ?: ""
         set(v) = prefs.edit().putString("war_room_host", v.trim()).apply()
+
+    var hudVisible: Boolean
+        get() = prefs.getBoolean("hud_visible", true)
+        set(v) = prefs.edit().putBoolean("hud_visible", v).apply()
 }

@@ -54,7 +54,7 @@ class FloatingHudService : Service() {
     private val mainHandler = Handler(Looper.getMainLooper())
 
     private val clipListener = ClipboardManager.OnPrimaryClipChangedListener {
-        if (!prefs.clipboardGuardEnabled) return@OnPrimaryClipChangedListener
+        if (!prefs.shieldEnabled || !prefs.clipboardGuardEnabled) return@OnPrimaryClipChangedListener
         val cm = clipboardManager ?: return@OnPrimaryClipChangedListener
         val clip = cm.primaryClip ?: return@OnPrimaryClipChangedListener
         if (clip.itemCount == 0) return@OnPrimaryClipChangedListener
@@ -97,12 +97,12 @@ class FloatingHudService : Service() {
         clipboardManager = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
         clipboardManager?.addPrimaryClipChangedListener(clipListener)
         autoImageSentinel = AutoImageSentinel(this, prefs).also {
-            if (prefs.autoImageGuard) it.start()
+            if (prefs.shieldEnabled && prefs.autoImageGuard) it.start()
         }
         TelemetryHub.instance.addListener(telemetryRefresh)
 
         syncProxyState()
-        if (canDrawOverlaysCompat()) {
+        if (canDrawOverlaysCompat() && prefs.hudVisible) {
             attachFloatingHud()
         }
     }
@@ -112,18 +112,22 @@ class FloatingHudService : Service() {
             ACTION_SYNC_CONFIG -> {
                 WarRoomSyncClient.targetHost = prefs.warRoomHost
                 syncProxyState()
-                if (prefs.autoImageGuard) autoImageSentinel?.refreshObservers() else autoImageSentinel?.stop()
-                if (canDrawOverlaysCompat() && hudContainer == null) {
+                if (prefs.shieldEnabled && prefs.autoImageGuard) autoImageSentinel?.refreshObservers() else autoImageSentinel?.stop()
+                if (prefs.hudVisible && canDrawOverlaysCompat() && hudContainer == null) {
                     attachFloatingHud()
+                } else if (!prefs.hudVisible && hudContainer != null) {
+                    detachFloatingHud()
                 }
                 updatePillBadgeText()
             }
             ACTION_SHOW_HUD -> {
+                prefs.hudVisible = true
                 if (canDrawOverlaysCompat() && hudContainer == null) {
                     attachFloatingHud()
                 }
             }
             ACTION_HIDE_HUD -> {
+                prefs.hudVisible = false
                 detachFloatingHud()
             }
         }
@@ -138,6 +142,7 @@ class FloatingHudService : Service() {
         } catch (_: Throwable) {
         }
         detachFloatingHud()
+        isHudVisible = false
         proxyServer?.stop()
         proxyServer = null
         if (instance === this) instance = null
@@ -147,7 +152,7 @@ class FloatingHudService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     fun syncProxyState() {
-        val enabled = prefs.proxyEnabled
+        val enabled = prefs.shieldEnabled && prefs.proxyEnabled
         val lan = prefs.proxyLanBind
         val current = proxyServer
         if (!enabled) {
@@ -272,6 +277,7 @@ class FloatingHudService : Service() {
             startActivity(i)
         })
         drawer.addView(makeActionButton("Hide HUD", "#1F2937") {
+            prefs.hudVisible = false
             detachFloatingHud()
         })
 
@@ -335,6 +341,8 @@ class FloatingHudService : Service() {
             hudContainer = container
             hudPillText = pill
             drawerView = drawer
+            isHudVisible = true
+            updatePillBadgeText()
         } catch (_: Throwable) {
         }
     }
@@ -419,10 +427,16 @@ class FloatingHudService : Service() {
         hudPillText = null
         drawerView = null
         peekView = null
+        isHudVisible = false
     }
 
     private fun updatePillBadgeText() {
         val pill = hudPillText ?: return
+        if (!prefs.shieldEnabled) {
+            pill.text = "SHIELD · OFF"
+            pill.background = roundedBg("#CC1F2937", "#6B7280", 20)
+            return
+        }
         val leaks = TelemetryHub.instance.totalLeaksPrevented
         val blocks = TelemetryHub.instance.totalInjectionsBlocked
         pill.text = "SHIELD · $leaks/${blocks}"
@@ -483,6 +497,10 @@ class FloatingHudService : Service() {
 
         @Volatile
         var instance: FloatingHudService? = null
+            private set
+
+        @Volatile
+        var isHudVisible: Boolean = false
             private set
 
         @Volatile
