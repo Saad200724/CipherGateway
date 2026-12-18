@@ -239,7 +239,7 @@
       activeToastTimer = null;
     }
 
-    container.innerHTML = "";
+    container.replaceChildren();
 
     const toast = document.createElement("div");
     toast.style.cssText = `
@@ -261,31 +261,38 @@
       border: 1px solid;
     `;
 
+    let iconText = "🔒";
     if (type === "error" || type === "danger") {
       toast.style.backgroundColor = "rgba(24, 7, 10, 0.94)";
       toast.style.borderColor = "#F43F5E";
       toast.style.color = "#FDA4AF";
       toast.style.boxShadow = "0 10px 32px rgba(244, 63, 94, 0.25)";
-      toast.innerHTML = `<span style="font-size: 15px;">🚨</span> <span>${message}</span>`;
+      iconText = "🚨";
     } else if (type === "success" || type === "shield") {
       toast.style.backgroundColor = "rgba(17, 17, 19, 0.95)";
       toast.style.borderColor = "#FAFAFA";
       toast.style.color = "#FAFAFA";
       toast.style.boxShadow = "0 10px 32px rgba(0, 0, 0, 0.65)";
-      toast.innerHTML = `<span style="font-size: 15px;">🛡️</span> <span>${message}</span>`;
+      iconText = "🛡️";
     } else if (type === "warn") {
       toast.style.backgroundColor = "rgba(33, 21, 5, 0.94)";
       toast.style.borderColor = "#F59E0B";
       toast.style.color = "#FDE68A";
       toast.style.boxShadow = "0 10px 32px rgba(245, 158, 11, 0.25)";
-      toast.innerHTML = `<span style="font-size: 15px;">⚠️</span> <span>${message}</span>`;
+      iconText = "⚠️";
     } else {
       toast.style.backgroundColor = "rgba(17, 17, 19, 0.95)";
       toast.style.borderColor = "#3F3F46";
       toast.style.color = "#FAFAFA";
       toast.style.boxShadow = "0 10px 32px rgba(0, 0, 0, 0.65)";
-      toast.innerHTML = `<span style="font-size: 15px;">🔒</span> <span>${message}</span>`;
     }
+
+    const iconSpan = document.createElement("span");
+    iconSpan.style.fontSize = "15px";
+    iconSpan.textContent = iconText;
+    const msgSpan = document.createElement("span");
+    msgSpan.textContent = String(message || "");
+    toast.append(iconSpan, msgSpan);
 
     container.appendChild(toast);
 
@@ -332,13 +339,35 @@
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     `;
 
-    badge.innerHTML = `
-      <div id="cg-hud-dot" title="Click to toggle Shield ON/OFF" style="width: 8px; height: 8px; border-radius: 50%; background: #FFFFFF; box-shadow: 0 0 6px #FFFFFF;"></div>
-      <span id="cg-hud-brand" style="font-size: 11px; font-weight: 700; color: #FAFAFA; letter-spacing: -0.2px;">CipherGateway</span>
-      <span id="cg-hud-count" title="Click to toggle Shield ON/OFF" style="font-size: 10px; font-weight: 600; color: #A1A1AA; background: #18181B; padding: 2px 6px; border-radius: 6px; border: 1px solid #3F3F46;">Active</span>
-      <button id="cg-hud-demask" title="Restore masked AI replies in RAM" style="font-size:10px;font-weight:700;color:#09090B;background:#FAFAFA;border:1px solid #FFFFFF;border-radius:6px;padding:2px 6px;cursor:pointer;">De-Mask</button>
-      <button id="cg-hud-wipe" title="Wipe RAM Vault" style="font-size:10px;font-weight:700;color:#FDA4AF;background:#3B0D16;border:1px solid #F43F5E;border-radius:6px;padding:2px 6px;cursor:pointer;">Wipe</button>
-    `;
+    const dotEl = document.createElement("div");
+    dotEl.id = "cg-hud-dot";
+    dotEl.title = "Click to toggle Shield ON/OFF";
+    dotEl.style.cssText = "width: 8px; height: 8px; border-radius: 50%; background: #FFFFFF; box-shadow: 0 0 6px #FFFFFF;";
+
+    const brandEl = document.createElement("span");
+    brandEl.id = "cg-hud-brand";
+    brandEl.style.cssText = "font-size: 11px; font-weight: 700; color: #FAFAFA; letter-spacing: -0.2px;";
+    brandEl.textContent = "CipherGateway";
+
+    const countEl = document.createElement("span");
+    countEl.id = "cg-hud-count";
+    countEl.title = "Click to toggle Shield ON/OFF";
+    countEl.style.cssText = "font-size: 10px; font-weight: 600; color: #A1A1AA; background: #18181B; padding: 2px 6px; border-radius: 6px; border: 1px solid #3F3F46;";
+    countEl.textContent = "Active";
+
+    const demaskBtn = document.createElement("button");
+    demaskBtn.id = "cg-hud-demask";
+    demaskBtn.title = "Restore masked AI replies in RAM";
+    demaskBtn.style.cssText = "font-size:10px;font-weight:700;color:#09090B;background:#FAFAFA;border:1px solid #FFFFFF;border-radius:6px;padding:2px 6px;cursor:pointer;";
+    demaskBtn.textContent = "De-Mask";
+
+    const wipeBtn = document.createElement("button");
+    wipeBtn.id = "cg-hud-wipe";
+    wipeBtn.title = "Wipe RAM Vault";
+    wipeBtn.style.cssText = "font-size:10px;font-weight:700;color:#FDA4AF;background:#3B0D16;border:1px solid #F43F5E;border-radius:6px;padding:2px 6px;cursor:pointer;";
+    wipeBtn.textContent = "Wipe";
+
+    badge.append(dotEl, brandEl, countEl, demaskBtn, wipeBtn);
 
     badge.addEventListener("mouseenter", () => {
       badge.style.transform = "scale(1.03)";
