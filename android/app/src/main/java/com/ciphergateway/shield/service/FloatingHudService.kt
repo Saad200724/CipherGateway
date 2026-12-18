@@ -112,7 +112,7 @@ class FloatingHudService : Service() {
             ACTION_SYNC_CONFIG -> {
                 WarRoomSyncClient.targetHost = prefs.warRoomHost
                 syncProxyState()
-                if (prefs.autoImageGuard) autoImageSentinel?.start() else autoImageSentinel?.stop()
+                if (prefs.autoImageGuard) autoImageSentinel?.refreshObservers() else autoImageSentinel?.stop()
                 if (canDrawOverlaysCompat() && hudContainer == null) {
                     attachFloatingHud()
                 }

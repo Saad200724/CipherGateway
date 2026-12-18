@@ -8,7 +8,6 @@ import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -282,6 +281,23 @@ class MainActivity : AppCompatActivity() {
         binding.swAutoImageGuard.setOnCheckedChangeListener { _, checked ->
             prefs.autoImageGuard = checked
             startOrSyncSentinelService(FloatingHudService.ACTION_SYNC_CONFIG)
+            if (checked) {
+                val hasMediaPerm = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    ContextCompat.checkSelfPermission(this, Manifest.permission.READ_MEDIA_IMAGES) ==
+                        PackageManager.PERMISSION_GRANTED
+                } else {
+                    true
+                }
+                val hasFullStorage = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    Environment.isExternalStorageManager()
+                } else {
+                    ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
+                        PackageManager.PERMISSION_GRANTED
+                }
+                if (!hasMediaPerm || !hasFullStorage) {
+                    requestAutoImagePermissions()
+                }
+            }
         }
         binding.btnGrantStorageGuard.setOnClickListener {
             requestAutoImagePermissions()
@@ -619,7 +635,7 @@ class MainActivity : AppCompatActivity() {
     private fun processPickedImageUri(uri: Uri, defaultName: String) {
         try {
             val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return
-            val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return
+            val bmp = VisionRedactor.decodeUprightBitmap(bytes, maxDim = 2200) ?: return
             val name = uri.lastPathSegment?.substringAfterLast('/') ?: defaultName
             runVisionScan(bmp, name, bytes)
         } catch (t: Throwable) {

@@ -1,12 +1,16 @@
 package com.ciphergateway.shield.vision
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Rect
+import android.media.ExifInterface
+import android.os.Build
 import com.ciphergateway.shield.core.CipherDetector
 import com.ciphergateway.shield.core.DetectedThreat
 import com.ciphergateway.shield.core.TelemetryHub
@@ -16,6 +20,8 @@ import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import kotlinx.coroutines.tasks.await
+import java.io.ByteArrayInputStream
+import java.io.File
 import java.util.Locale
 import kotlin.math.min
 
@@ -51,6 +57,72 @@ object VisionRedactor {
     private val blackPaint = Paint().apply {
         color = Color.BLACK
         style = Paint.Style.FILL
+    }
+
+    private fun applyExifRotation(bmp: Bitmap, orientation: Int): Bitmap {
+        val degrees = when (orientation) {
+            ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+            ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+            ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+            else -> 0f
+        }
+        if (degrees == 0f) return bmp
+        val matrix = Matrix().apply { postRotate(degrees) }
+        val rotated = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, matrix, true)
+        if (rotated !== bmp) bmp.recycle()
+        return rotated
+    }
+
+    fun decodeUprightBitmap(bytes: ByteArray, maxDim: Int = 2200): Bitmap? {
+        if (bytes.isEmpty()) return null
+        return try {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            var sample = 1
+            val rawMax = maxOf(bounds.outWidth, bounds.outHeight)
+            while (rawMax / sample > maxDim) sample *= 2
+            val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }
+            val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOpts) ?: return null
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                val orientation = try {
+                    ExifInterface(ByteArrayInputStream(bytes)).getAttributeInt(
+                        ExifInterface.TAG_ORIENTATION,
+                        ExifInterface.ORIENTATION_NORMAL
+                    )
+                } catch (_: Throwable) {
+                    ExifInterface.ORIENTATION_NORMAL
+                }
+                applyExifRotation(bmp, orientation)
+            } else {
+                bmp
+            }
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    fun decodeUprightBitmapFromFile(file: File, maxDim: Int = 2200): Bitmap? {
+        if (!file.exists() || !file.isFile) return null
+        return try {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.absolutePath, bounds)
+            var sample = 1
+            val rawMax = maxOf(bounds.outWidth, bounds.outHeight)
+            while (rawMax / sample > maxDim) sample *= 2
+            val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }
+            val bmp = BitmapFactory.decodeFile(file.absolutePath, decodeOpts) ?: return null
+            val orientation = try {
+                ExifInterface(file.absolutePath).getAttributeInt(
+                    ExifInterface.TAG_ORIENTATION,
+                    ExifInterface.ORIENTATION_NORMAL
+                )
+            } catch (_: Throwable) {
+                ExifInterface.ORIENTATION_NORMAL
+            }
+            applyExifRotation(bmp, orientation)
+        } catch (_: Throwable) {
+            null
+        }
     }
 
     private fun createHighContrastUpscaled(src: Bitmap, scale: Float = 1.75f): Bitmap {
@@ -104,6 +176,11 @@ object VisionRedactor {
             "visa", "mastercard", "rupay", "amex", "valid thru", "valid",
             "expires", "expiry", "corporate", "card",
             "credit", "debit", "cardholder", "platinum", "titanium", "cvv", "cvc"
+        ).any { lowerFull.contains(it) }
+        val isIdCardScene = listOf(
+            "national id", "smart card", "id no", "nid", "date of birth",
+            "government of", "passport", "driving licence", "voter",
+            "birth registration", "card no"
         ).any { lowerFull.contains(it) }
 
         for (block in visionText.textBlocks) {
@@ -206,6 +283,26 @@ object VisionRedactor {
                                         category = "PII_BD_NID",
                                         description = "Optical BD NID Redacted",
                                         confidence = 0.95
+                                    )
+                                )
+                            }
+                            i = j
+                            matched = true
+                            break
+                        }
+                        if (isIdCardScene && joinedDigits.length in 8..17) {
+                            chunk.forEach { el ->
+                                el.boundingBox?.let { drawPaddedBox(canvas, scaleRect(it, invScale), maxW, maxH) }
+                            }
+                            if (seenKeys.add("PII_ID_NUMBER:$joinedDigits")) {
+                                allThreats.add(
+                                    DetectedThreat(
+                                        value = joinedDigits,
+                                        start = 0,
+                                        end = joinedDigits.length,
+                                        category = "PII_ID_NUMBER",
+                                        description = "Optical ID Card Number Redacted",
+                                        confidence = 0.92
                                     )
                                 )
                             }
@@ -348,9 +445,10 @@ object VisionRedactor {
 
         scanOcrPass(visionText1, 1.0f, canvas, mutableBmp.width, mutableBmp.height, allThreats, seenKeys)
 
-        // Pass 2: High-contrast upscaled OCR for dark/silver embossed cards when Pass 1 saw < 2 threats
-        if (allThreats.size < 2 && sourceBitmap.width <= 1600 && sourceBitmap.height <= 1600) {
-            val scale = 1.75f
+        // Pass 2: High-contrast adaptive OCR for dark/silver/glare cards when Pass 1 saw < 2 threats
+        if (allThreats.size < 2) {
+            val maxDim = maxOf(sourceBitmap.width, sourceBitmap.height)
+            val scale = if (maxDim <= 1050) 1.75f else (1800f / maxDim.toFloat()).coerceIn(0.6f, 1.75f)
             val boosted = createHighContrastUpscaled(sourceBitmap, scale)
             try {
                 val visionText2: Text = recognizer.process(InputImage.fromBitmap(boosted, 0)).await()
