@@ -586,16 +586,18 @@ function tokenizePromptLocal(rawText, opts = {}) {
   }
 
   // Shannon Entropy Layer (H >= 4.3, dynamic 3.65 for mixed alphanumeric >= 14)
-  for (const m of rawText.matchAll(/\S+/g)) {
-    const rawTok = m[0];
-    const trimmed = rawTok.replace(/^[ \t\n\r"'()[\]{}:;,<>=?.!]+|[ \t\n\r"'()[\]{}:;,<>=?.!]+$/g, "");
-    if (trimmed.length < 12 || isSafeUrlOrPathLocal(trimmed)) continue;
-    const ent = calculateShannonEntropyLocal(trimmed);
-    const uniq = new Set(trimmed).size / trimmed.length;
-    const thresh = /[A-Za-z]/.test(trimmed) && /\d/.test(trimmed) && trimmed.length >= 14 ? 3.65 : 4.3;
-    if (ent >= thresh && uniq > 0.40) {
-      const start = m.index + Math.max(0, rawTok.indexOf(trimmed));
-      candidates.push({ value: trimmed, start, end: start + trimmed.length, category: "HIGH_ENTROPY_SECRET", description: `Shannon Entropy: ${ent} bits/char`, confidence: 0.92 });
+  if (!opts.skipGenericEntropy) {
+    for (const m of rawText.matchAll(/\S+/g)) {
+      const rawTok = m[0];
+      const trimmed = rawTok.replace(/^[ \t\n\r"'()[\]{}:;,<>=?.!]+|[ \t\n\r"'()[\]{}:;,<>=?.!]+$/g, "");
+      if (trimmed.length < 12 || isSafeUrlOrPathLocal(trimmed)) continue;
+      const ent = calculateShannonEntropyLocal(trimmed);
+      const uniq = new Set(trimmed).size / trimmed.length;
+      const thresh = /[A-Za-z]/.test(trimmed) && /\d/.test(trimmed) && trimmed.length >= 14 ? 3.65 : 4.3;
+      if (ent >= thresh && uniq > 0.40) {
+        const start = m.index + Math.max(0, rawTok.indexOf(trimmed));
+        candidates.push({ value: trimmed, start, end: start + trimmed.length, category: "HIGH_ENTROPY_SECRET", description: `Shannon Entropy: ${ent} bits/char`, confidence: 0.92 });
+      }
     }
   }
 
@@ -711,7 +713,9 @@ function sanitizePayloadDeepLocal(rawBody, meta = {}, opts = {}) {
       err.isBlocked = true;
       throw err;
     }
-    const res = tokenizePromptLocal(str, opts);
+    const isSingleOpaqueToken = !/\s/.test(trimmed);
+    const leafOpts = isSingleOpaqueToken ? { ...opts, skipGenericEntropy: true } : opts;
+    const res = tokenizePromptLocal(str, leafOpts);
     if (!res || typeof res.sanitized_prompt !== "string") {
       throw new Error("DLP tokenizer returned invalid result");
     }
@@ -765,6 +769,10 @@ function sanitizePayloadDeepLocal(rawBody, meta = {}, opts = {}) {
     sanitizedPayload = nextParams.toString();
   } else {
     sanitizedPayload = sanitizeLeafString(rawBody);
+  }
+
+  if (totalMasked === 0) {
+    sanitizedPayload = rawBody;
   }
 
   if (typeof sanitizedPayload !== "string") {
