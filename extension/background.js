@@ -601,10 +601,17 @@ function tokenizePromptLocal(rawText, opts = {}) {
     }
   }
 
-  // Filter out policy-disabled categories, safe public URLs, and active tokens/Ghost Twins
+  // Filter out policy-disabled categories, safe public URLs, wire single-token timestamps, and active tokens/Ghost Twins
+  const WIRE_SINGLE_TOKEN_ALLOWED_CATS = new Set([
+    "CREDENTIAL_OPENAI", "CREDENTIAL_AWS", "CREDENTIAL_GITHUB",
+    "CREDENTIAL_HUGGINGFACE", "CREDENTIAL_GOOGLE", "CREDENTIAL_DB_URI",
+    "CREDENTIAL_JWT", "CREDENTIAL_PRIVATE_KEY",
+    "FINANCIAL_CARD", "KYC_IBAN"
+  ]);
   const safeUrlSpans = findSafeUrlSpansLocal(rawText);
   const filteredCandidates = candidates.filter((c) => {
     if (!c.value || isActiveEdgeToken(c.value) || !isCategoryAllowedByPolicy(c.category, opts)) return false;
+    if (opts.wireSingleToken && !WIRE_SINGLE_TOKEN_ALLOWED_CATS.has(c.category)) return false;
     if (!EDGE_ALWAYS_MASK_IN_URL_CATS.has(c.category) && safeUrlSpans.some(([us, ue]) => c.start < ue && c.end > us)) {
       return false;
     }
@@ -714,7 +721,7 @@ function sanitizePayloadDeepLocal(rawBody, meta = {}, opts = {}) {
       throw err;
     }
     const isSingleOpaqueToken = !/\s/.test(trimmed);
-    const leafOpts = isSingleOpaqueToken ? { ...opts, skipGenericEntropy: true } : opts;
+    const leafOpts = isSingleOpaqueToken ? { ...opts, skipGenericEntropy: true, wireSingleToken: true } : opts;
     const res = tokenizePromptLocal(str, leafOpts);
     if (!res || typeof res.sanitized_prompt !== "string") {
       throw new Error("DLP tokenizer returned invalid result");
