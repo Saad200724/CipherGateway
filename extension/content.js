@@ -154,6 +154,69 @@
     }
   });
 
+  // ==========================================
+  // SYNCHRONOUS MAIN-WORLD FILE / IMAGE IPC BRIDGE
+  // Handles CG_FILE_SANITIZE_REQ from Shadow DOM, showOpenFilePicker, Blob/FormData fetch/XHR
+  // ==========================================
+  window.addEventListener("message", async (event) => {
+    if (event.source !== window) return;
+    const data = event.data;
+    if (!data || data.source !== "CIPHERGATEWAY_MAIN" || data.type !== "CG_FILE_SANITIZE_REQ") return;
+
+    const reqId = data.reqId;
+    const reply = (payloadObj) => {
+      window.postMessage(
+        {
+          source: "CIPHERGATEWAY_ISOLATED",
+          type: "CG_FILE_SANITIZE_RES",
+          reqId,
+          ...payloadObj
+        },
+        "*"
+      );
+    };
+
+    try {
+      await storageReadyPromise;
+
+      const mime = String(data.mimeType || "application/octet-stream");
+      const filename = String(data.filename || "upload.png");
+      if (!shieldConfig.shield_enabled || (mime.startsWith("image/") && !shieldConfig.policy_ncii)) {
+        reply({ ok: true, bypass: true, base64Data: data.base64Data, mimeType: mime, filename });
+        return;
+      }
+
+      const inFile = base64ToFile(data.base64Data || "", filename, mime);
+      const res = await processIncomingFile(inFile);
+
+      if (!res || res.status === "BLOCKED") {
+        reply({
+          ok: false,
+          blocked: true,
+          reason: res?.reason || "HTTP 403 Blocked by CipherGateway: File/Image quarantined"
+        });
+        return;
+      }
+
+      const outFile = res.file || inFile;
+      const outBase64 = await fileToBase64(outFile);
+      reply({
+        ok: true,
+        bypass: false,
+        isRedacted: Boolean(res.isRedacted),
+        base64Data: outBase64,
+        mimeType: outFile.type || mime,
+        filename: outFile.name || filename
+      });
+    } catch (err) {
+      reply({
+        ok: false,
+        blocked: false,
+        error: err?.message || "File sanitization failed"
+      });
+    }
+  });
+
   // Helper: Bridge to privileged Background Service Worker
   // Safe against "Extension context invalidated"
   function sendBackgroundMessage(msg) {
@@ -1250,23 +1313,39 @@
     return { status: "BLOCKED", reason: "HTTP 403 Blocked by CipherGateway: Office sanitizer failed or timed out (Fail-Closed)" };
   }
 
+  function markMainSanitized(outFile) {
+    if (!outFile) return;
+    try {
+      window.postMessage(
+        {
+          source: "CIPHERGATEWAY_ISOLATED",
+          type: "CG_MARK_SANITIZED",
+          name: String(outFile.name || ""),
+          size: Number(outFile.size || 0)
+        },
+        "*"
+      );
+    } catch (_e) {}
+  }
+
   async function processIncomingFile(file) {
     if (!file || processedFilesSet.has(file)) {
       return { status: "ALREADY_PROCESSED", file };
     }
+    let out = { status: "PASSTHROUGH", file };
     if (file.type && file.type.startsWith("image/") && shieldConfig.policy_ncii) {
-      return processImageFile(file);
+      out = await processImageFile(file);
+    } else if (isPdfFile(file) && shieldConfig.shield_enabled) {
+      out = await processPdfFile(file);
+    } else if (isOfficeFile(file) && shieldConfig.shield_enabled) {
+      out = await processOfficeFile(file);
+    } else if (isSupportedTextFile(file) && shieldConfig.shield_enabled) {
+      out = await processTextFile(file);
     }
-    if (isPdfFile(file) && shieldConfig.shield_enabled) {
-      return processPdfFile(file);
+    if (out && out.file && out.status !== "BLOCKED") {
+      markMainSanitized(out.file);
     }
-    if (isOfficeFile(file) && shieldConfig.shield_enabled) {
-      return processOfficeFile(file);
-    }
-    if (isSupportedTextFile(file) && shieldConfig.shield_enabled) {
-      return processTextFile(file);
-    }
-    return { status: "PASSTHROUGH", file };
+    return out;
   }
 
   function needsFileInterception(file) {
@@ -1314,12 +1393,16 @@
         }
 
         isInternalDispatch = true;
+        e.target.setAttribute("data-cg-redacted", "1");
         try {
           e.target.files = dt.files;
           e.target.dispatchEvent(new Event("change", { bubbles: true }));
           e.target.dispatchEvent(new Event("input", { bubbles: true }));
         } finally {
-          setTimeout(() => { isInternalDispatch = false; }, 300);
+          setTimeout(() => {
+            isInternalDispatch = false;
+            try { e.target.removeAttribute("data-cg-redacted"); } catch (_e) {}
+          }, 350);
         }
       }
     },
@@ -1446,7 +1529,7 @@
     true
   );
 
-  // Initial HUD badge setup (deferred safely until body exists at document_start)
+  // Initial HUD badge setup & persistence guard against Angular/SPA re-renders
   if (document.body) {
     updateHudBadge();
   } else {
@@ -1454,5 +1537,10 @@
       if (document.body) updateHudBadge();
     }, { once: true });
   }
+  setInterval(() => {
+    if (document.body && !document.getElementById("ciphergateway-hud-pill")) {
+      updateHudBadge();
+    }
+  }, 1500);
   console.log("[CipherGateway] Enterprise Interceptor Active on", window.location.hostname);
 })();
