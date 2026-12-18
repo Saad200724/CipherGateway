@@ -28,6 +28,31 @@
     return low.startsWith("http://127.0.0.1:8000") || low.startsWith("http://localhost:8000");
   }
 
+  const SKIP_TEXT_URL_FRAGMENTS = [
+    "play.google.com",
+    "ogs.google.com",
+    "waa-pa.clients6.google.com",
+    "content-push.googleapis.com",
+    "push.clients6.google.com",
+    "accounts.google.com",
+    "signaler-pa.clients6.google.com",
+    "jserror",
+    "/log?",
+    "/log/",
+    "/analytics",
+    "/telemetry",
+    "/sentry",
+    "/collect",
+    "/metrics",
+    "/stats",
+    "/ces/"
+  ];
+
+  function shouldSkipTextInterceptionUrl(urlStr) {
+    const low = String(urlStr || "").toLowerCase();
+    return SKIP_TEXT_URL_FRAGMENTS.some((frag) => low.includes(frag));
+  }
+
   function shouldInterceptRequest(method, urlStr) {
     const m = String(method || "GET").toUpperCase();
     if (m !== "POST" && m !== "PUT" && m !== "PATCH") return false;
@@ -430,6 +455,10 @@
         }
       }
 
+      if (shouldSkipTextInterceptionUrl(urlStr)) {
+        return ORIG_FETCH(input, init);
+      }
+
       const extracted = await extractFetchBodyText(input, init);
       if (!extracted || !extracted.text || !extracted.text.trim()) {
         return ORIG_FETCH(input, init);
@@ -548,6 +577,10 @@
             failClosedXhrAbort(xhr, err && err.message ? err.message : "HTTP 403 Blocked by CipherGateway");
           });
         return;
+      }
+
+      if (shouldSkipTextInterceptionUrl(urlStr)) {
+        return ORIG_XHR_SEND.call(xhr, body);
       }
 
       let rawText = null;

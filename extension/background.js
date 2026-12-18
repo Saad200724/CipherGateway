@@ -665,6 +665,27 @@ const SKIP_JSON_KEYS = new Set([
   "model", "action", "timezone_offset_min", "role"
 ]);
 
+const SKIP_FORM_KEYS = new Set([
+  "at", "bl", "f.sid", "rt", "source-path", "hl",
+  "soc-app", "soc-platform", "soc-device", "_reqid",
+  "rpcids", "csrf", "xsrf", "nonce"
+]);
+
+function isOpaquePlatformIdentifier(trimmed) {
+  if (!trimmed || /\s/.test(trimmed)) return false;
+  if (
+    trimmed.startsWith("/contrib_service/") ||
+    trimmed.startsWith("boq_") ||
+    trimmed.startsWith("AF1Qip") ||
+    trimmed.startsWith("AJv")
+  ) {
+    return true;
+  }
+  if (/^(c|r|rc|ch|msg|conv|file)_[0-9a-zA-Z_-]{10,}$/.test(trimmed)) return true;
+  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(trimmed)) return true;
+  return false;
+}
+
 function sanitizePayloadDeepLocal(rawBody, meta = {}, opts = {}) {
   const t0 = performance.now();
   if (typeof rawBody !== "string") {
@@ -677,6 +698,7 @@ function sanitizePayloadDeepLocal(rawBody, meta = {}, opts = {}) {
     if (typeof str !== "string" || str.length < 4) return str;
     const trimmed = str.trim();
     if (!trimmed) return str;
+    if (isOpaquePlatformIdentifier(trimmed)) return str;
     if ((trimmed.startsWith("{") && trimmed.endsWith("}")) || (trimmed.startsWith("[") && trimmed.endsWith("]"))) {
       try {
         const inner = JSON.parse(trimmed);
@@ -734,7 +756,11 @@ function sanitizePayloadDeepLocal(rawBody, meta = {}, opts = {}) {
     const params = new URLSearchParams(rawBody);
     const nextParams = new URLSearchParams();
     for (const [k, v] of params.entries()) {
-      nextParams.append(k, sanitizeLeafString(v));
+      if (SKIP_FORM_KEYS.has(String(k || "").toLowerCase())) {
+        nextParams.append(k, v);
+      } else {
+        nextParams.append(k, sanitizeLeafString(v));
+      }
     }
     sanitizedPayload = nextParams.toString();
   } else {
