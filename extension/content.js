@@ -333,9 +333,9 @@
     `;
 
     badge.innerHTML = `
-      <div id="cg-hud-dot" style="width: 8px; height: 8px; border-radius: 50%; background: #FFFFFF; box-shadow: 0 0 6px #FFFFFF;"></div>
+      <div id="cg-hud-dot" title="Click to toggle Shield ON/OFF" style="width: 8px; height: 8px; border-radius: 50%; background: #FFFFFF; box-shadow: 0 0 6px #FFFFFF;"></div>
       <span id="cg-hud-brand" style="font-size: 11px; font-weight: 700; color: #FAFAFA; letter-spacing: -0.2px;">CipherGateway</span>
-      <span id="cg-hud-count" style="font-size: 10px; font-weight: 600; color: #A1A1AA; background: #18181B; padding: 2px 6px; border-radius: 6px; border: 1px solid #3F3F46;">Active</span>
+      <span id="cg-hud-count" title="Click to toggle Shield ON/OFF" style="font-size: 10px; font-weight: 600; color: #A1A1AA; background: #18181B; padding: 2px 6px; border-radius: 6px; border: 1px solid #3F3F46;">Active</span>
       <button id="cg-hud-demask" title="Restore masked AI replies in RAM" style="font-size:10px;font-weight:700;color:#09090B;background:#FAFAFA;border:1px solid #FFFFFF;border-radius:6px;padding:2px 6px;cursor:pointer;">De-Mask</button>
       <button id="cg-hud-wipe" title="Wipe RAM Vault" style="font-size:10px;font-weight:700;color:#FDA4AF;background:#3B0D16;border:1px solid #F43F5E;border-radius:6px;padding:2px 6px;cursor:pointer;">Wipe</button>
     `;
@@ -364,6 +364,26 @@
         sendBackgroundMessage({ action: "WIPE_VAULT" });
         updateHudBadge();
         showToast("CipherGateway: RAM Token Vault wiped cleanly.", "warn", 2200);
+        return;
+      }
+      if (
+        e.target.id === "cg-hud-dot" ||
+        e.target.id === "cg-hud-count" ||
+        e.target.id === "cg-hud-brand" ||
+        !shieldConfig.shield_enabled
+      ) {
+        e.stopPropagation();
+        const nextState = !shieldConfig.shield_enabled;
+        shieldConfig.shield_enabled = nextState;
+        if (chrome?.storage?.local) {
+          chrome.storage.local.set({ shield_enabled: nextState });
+        }
+        updateHudBadge();
+        showToast(
+          nextState ? "CipherGateway Shield: ACTIVATED" : "CipherGateway Shield: DISABLED",
+          nextState ? "shield" : "warn",
+          2200
+        );
         return;
       }
       window.open("https://cipher-gateway.nelbox.app/#tour", "_blank");
@@ -1394,6 +1414,10 @@
   // Initial HUD badge setup (deferred safely until body exists at document_start)
   if (document.body) {
     updateHudBadge();
+  } else {
+    document.addEventListener("DOMContentLoaded", () => {
+      if (document.body) updateHudBadge();
+    }, { once: true });
   }
   console.log("[CipherGateway] Enterprise Interceptor Active on", window.location.hostname);
 })();

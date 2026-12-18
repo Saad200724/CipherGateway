@@ -1078,3 +1078,11 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     return true;
   }
 });
+
+if (typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.onInstalled) {
+  chrome.runtime.onInstalled.addListener(() => {
+    try {
+      chrome.storage.local.set({ shield_enabled: true });
+    } catch (_e) {}
+  });
+}
