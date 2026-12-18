@@ -211,7 +211,7 @@ class AutoImageSentinel(
                     -1
                 }
                 var count = 0
-                while (cursor.moveToNext() && count < 5) {
+                while (cursor.moveToNext() && count < 10) {
                     if (pendingCol >= 0 && cursor.getInt(pendingCol) == 1) continue
                     val id = if (idCol >= 0) cursor.getLong(idCol) else -1L
                     val path = if (dataCol >= 0) cursor.getString(dataCol) ?: "" else ""
@@ -239,7 +239,7 @@ class AutoImageSentinel(
                 ?.asSequence()
                 ?.filter { it.isFile && !it.name.startsWith(".") && isImageName(it.name) }
                 ?.sortedByDescending { it.lastModified() }
-                ?.take(2)
+                ?.take(4)
                 ?.toList()
                 ?: continue
             for (file in recent) {

@@ -132,7 +132,7 @@ object VisionRedactor {
         val c = Canvas(out)
         val cm = ColorMatrix().apply {
             setSaturation(0f)
-            val contrast = 1.65f
+            val contrast = 1.95f
             val translate = (-0.5f * contrast + 0.5f) * 255f
             postConcat(
                 ColorMatrix(
@@ -159,6 +159,53 @@ object VisionRedactor {
             (r.right * invScale).toInt(),
             (r.bottom * invScale).toInt()
         )
+    }
+
+    private fun normalizeOcrDigitToken(raw: String): String? {
+        val trimmed = raw.trim()
+        if (trimmed.length < 2) return null
+        var digitCount = 0
+        var nonSepCount = 0
+        val sb = StringBuilder(trimmed.length)
+        for (ch in trimmed) {
+            when {
+                ch in '0'..'9' -> {
+                    digitCount++
+                    nonSepCount++
+                    sb.append(ch)
+                }
+                ch == 'O' || ch == 'o' || ch == 'Q' || ch == 'D' -> {
+                    nonSepCount++
+                    sb.append('0')
+                }
+                ch == 'I' || ch == 'l' || ch == '|' || ch == '!' -> {
+                    nonSepCount++
+                    sb.append('1')
+                }
+                ch == 'Z' || ch == 'z' -> {
+                    nonSepCount++
+                    sb.append('2')
+                }
+                ch == 'S' || ch == 's' -> {
+                    nonSepCount++
+                    sb.append('5')
+                }
+                ch == 'G' -> {
+                    nonSepCount++
+                    sb.append('6')
+                }
+                ch == 'B' -> {
+                    nonSepCount++
+                    sb.append('8')
+                }
+                ch.isWhitespace() || ch == '-' || ch == ':' || ch == '.' -> {
+                    // ignore separator
+                }
+                else -> return null
+            }
+        }
+        if (digitCount < 1 || nonSepCount < 2 || digitCount * 2 < nonSepCount) return null
+        return sb.toString()
     }
 
     private fun scanOcrPass(
@@ -240,12 +287,10 @@ object VisionRedactor {
                     var matched = false
                     for (j in min(n, i + 4) downTo i + 1) {
                         val chunk = elements.subList(i, j)
-                        if (!chunk.all { NUMERIC_TOK.matches(it.text) }) continue
-                        val joinedDigits = NON_DIGIT.replace(chunk.joinToString("") { it.text }, "")
-                        val isFourByFourPan = chunk.size == 4 && chunk.all {
-                            val t = it.text.trim()
-                            t.length == 4 && t.all(Char::isDigit)
-                        }
+                        val normalizedParts = chunk.mapNotNull { normalizeOcrDigitToken(it.text) }
+                        if (normalizedParts.size != chunk.size) continue
+                        val joinedDigits = normalizedParts.joinToString("")
+                        val isFourByFourPan = chunk.size == 4 && normalizedParts.all { it.length == 4 }
                         if ((joinedDigits.length in 15..16 && (Validators.verifyLuhn(joinedDigits) || joinedDigits.firstOrNull() in listOf('3', '4', '5', '6'))) ||
                             isFourByFourPan ||
                             (isCardScene && chunk.size <= 4 && joinedDigits.length in 15..18)
