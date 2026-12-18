@@ -206,7 +206,7 @@ function isSensitiveEmailLocal(email) {
 
 function isSafeUrlOrPathLocal(tok) {
   const low = String(tok || "").toLowerCase();
-  if (low.startsWith("http://") || low.startsWith("https://") || low.startsWith("www.") || low.startsWith("mailto:")) {
+  if (low.startsWith("http://") || low.startsWith("https://") || low.startsWith("www.") || low.startsWith("mailto:") || low.includes("http://") || low.includes("https://")) {
     if (/:\/\/[^/\s@]+:[^/\s@]+@/.test(low)) return false;
     if (EDGE_SECRET_QUERY_MARKERS.some((m) => low.includes(m))) return false;
     return true;
@@ -218,6 +218,23 @@ function isSafeUrlOrPathLocal(tok) {
     if ((low.match(/[\/\\]/g) || []).length >= 2 || EDGE_SAFE_FILE_EXTS.test(low)) return true;
   }
   return false;
+}
+
+const EDGE_ALWAYS_MASK_IN_URL_CATS = new Set([
+  "CREDENTIAL_OPENAI", "CREDENTIAL_AWS", "CREDENTIAL_GITHUB",
+  "CREDENTIAL_HUGGINGFACE", "CREDENTIAL_GOOGLE", "CREDENTIAL_DB_URI", "CREDENTIAL_JWT"
+]);
+
+function findSafeUrlSpansLocal(text) {
+  const spans = [];
+  const urlRe = /(?:https?:\/\/|www\.)[^\s<>"')\]}]+/gi;
+  for (const m of String(text || "").matchAll(urlRe)) {
+    const low = m[0].toLowerCase();
+    if (/:\/\/[^/\s@]+:[^/\s@]+@/.test(low)) continue;
+    if (EDGE_SECRET_QUERY_MARKERS.some((mk) => low.includes(mk))) continue;
+    spans.push([m.index, m.index + m[0].length]);
+  }
+  return spans;
 }
 
 function verifyLuhnLocal(cardNumberStr) {
@@ -582,8 +599,15 @@ function tokenizePromptLocal(rawText, opts = {}) {
     }
   }
 
-  // Filter out policy-disabled categories and active tokens/Ghost Twins
-  const filteredCandidates = candidates.filter((c) => c.value && !isActiveEdgeToken(c.value) && isCategoryAllowedByPolicy(c.category, opts));
+  // Filter out policy-disabled categories, safe public URLs, and active tokens/Ghost Twins
+  const safeUrlSpans = findSafeUrlSpansLocal(rawText);
+  const filteredCandidates = candidates.filter((c) => {
+    if (!c.value || isActiveEdgeToken(c.value) || !isCategoryAllowedByPolicy(c.category, opts)) return false;
+    if (!EDGE_ALWAYS_MASK_IN_URL_CATS.has(c.category) && safeUrlSpans.some(([us, ue]) => c.start < ue && c.end > us)) {
+      return false;
+    }
+    return true;
+  });
 
   // Confidence-first overlap deduplication
   filteredCandidates.sort((a, b) => {

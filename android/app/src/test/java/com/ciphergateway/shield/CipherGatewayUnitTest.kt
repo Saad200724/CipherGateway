@@ -140,6 +140,8 @@ class CipherGatewayUnitTest {
     @Test
     fun smartUrlPathAndGenericEmailExcludedWhileSecretsDetected() {
         assertTrue(CipherDetector.detectAllThreats("https://github.com/Saad200724/CipherGateway/commit/4586010ab12cd").isEmpty())
+        assertTrue(CipherDetector.detectAllThreats("https://www.facebook.com/story.php?story_fbid=1234567890123&id=9876543210").isEmpty())
+        assertTrue(CipherDetector.detectAllThreats("[Drive](https://drive.google.com/file/d/1aBcDeFgHiJkLmNoPqRsTuVwXyZ123456/view?usp=sharing)").isEmpty())
         assertTrue(CipherDetector.detectAllThreats("C:\\Users\\User\\Desktop\\report.pdf").isEmpty())
         assertTrue(CipherDetector.detectAllThreats("support@openai.com").isEmpty())
 

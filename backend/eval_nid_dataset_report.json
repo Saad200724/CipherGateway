@@ -1,0 +1,22 @@
+{
+  "dataset_source": "C:\\Users\\User\\Downloads\\Compressed\\archive.zip",
+  "dataset_total_images_available": 2007,
+  "sampled_positive_images": 600,
+  "sampled_negative_images": 600,
+  "train_samples": 840,
+  "val_samples": 180,
+  "test_samples": 180,
+  "accuracy_pct": 99.44,
+  "precision_pct": 98.9,
+  "recall_pct": 100.0,
+  "f1_score_pct": 99.45,
+  "confusion_matrix": {
+    "tp": 90,
+    "fp": 1,
+    "tn": 89,
+    "fn": 0
+  },
+  "avg_inference_ms": 47.84,
+  "weights_size_bytes": 28045,
+  "training_seconds": 180.94
+}

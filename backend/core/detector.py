@@ -1,9 +1,34 @@
-from typing import Dict, Any, List
+import re
+from typing import Dict, Any, List, Tuple
 
-from .entropy import scan_high_entropy_tokens
+from .entropy import scan_high_entropy_tokens, _SECRET_QUERY_MARKERS
 from .regex_rules import scan_regex_entities
 from .context_nlp import scan_contextual_nlp_entities
 from .bangla_dlp import scan_bangla_entities
+
+_URL_SPAN_RE = re.compile(r"(?:https?://|www\.)[^\s<>\"')\]}]+", re.IGNORECASE)
+_ALWAYS_MASK_IN_URL_CATEGORIES = frozenset({
+    "CREDENTIAL_OPENAI",
+    "CREDENTIAL_AWS",
+    "CREDENTIAL_GITHUB",
+    "CREDENTIAL_HUGGINGFACE",
+    "CREDENTIAL_GOOGLE",
+    "CREDENTIAL_DB_URI",
+    "CREDENTIAL_JWT",
+})
+
+
+def _find_safe_url_spans(text: str) -> List[Tuple[int, int]]:
+    """Returns character spans of normal URLs (without credentials or secret query params)."""
+    spans: List[Tuple[int, int]] = []
+    for m in _URL_SPAN_RE.finditer(text):
+        url_str = m.group(0).lower()
+        if "://" in url_str and "@" in url_str.split("://", 1)[1].split("/", 1)[0]:
+            continue
+        if any(marker in url_str for marker in _SECRET_QUERY_MARKERS):
+            continue
+        spans.append((m.start(), m.end()))
+    return spans
 
 
 def detect_all_threats(text: str) -> List[Dict[str, Any]]:
@@ -40,6 +65,15 @@ def detect_all_threats(text: str) -> List[Dict[str, Any]]:
                 "confidence": 0.92,
             })
             search_from = idx + len(token)
+
+    # Skip non-provider matches falling inside safe public web URLs (e.g., Facebook/YouTube/Drive IDs)
+    safe_url_spans = _find_safe_url_spans(text)
+    if safe_url_spans:
+        candidates = [
+            c for c in candidates
+            if c.get("category") in _ALWAYS_MASK_IN_URL_CATEGORIES
+            or not any(c.get("start", -1) < ue and c.get("end", -1) > us for us, ue in safe_url_spans)
+        ]
 
     # Resolve overlapping spans: highest confidence first, then longest span, then earliest start
     prioritized = sorted(

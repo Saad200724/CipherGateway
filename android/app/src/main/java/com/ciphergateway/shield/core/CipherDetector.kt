@@ -4,6 +4,25 @@ object CipherDetector {
     private val OCR_BULLET_RE = Regex("^\\d+\\.[A-Za-z]")
     private val OCR_CAMEL_WORD_RE = Regex("[A-Z][a-z]{3,}")
     private val CIPHER_TOKEN_RE = Regex("\\{\\{CIPHER_[A-Z0-9_]+\\}\\}")
+    private val URL_SPAN_RE = Regex("(?:https?://|www\\.)[^\\s<>\"')\\]}]+", RegexOption.IGNORE_CASE)
+    private val SECRET_QUERY_MARKERS = listOf(
+        "token=", "key=", "secret=", "password=", "passwd=", "apikey=", "api_key=", "access_token=", "auth=", "jwt="
+    )
+    private val ALWAYS_MASK_IN_URL_CATS = setOf(
+        "CREDENTIAL_OPENAI", "CREDENTIAL_AWS", "CREDENTIAL_GITHUB",
+        "CREDENTIAL_HUGGINGFACE", "CREDENTIAL_GOOGLE", "CREDENTIAL_DB_URI", "CREDENTIAL_JWT"
+    )
+
+    private fun findSafeUrlSpans(text: String): List<IntRange> {
+        val spans = mutableListOf<IntRange>()
+        for (m in URL_SPAN_RE.findAll(text)) {
+            val low = m.value.lowercase()
+            if (low.contains("://") && low.substringAfter("://").substringBefore("/").contains("@")) continue
+            if (SECRET_QUERY_MARKERS.any { low.contains(it) }) continue
+            spans.add(m.range)
+        }
+        return spans
+    }
 
     fun detectAllThreats(text: String, ocrMode: Boolean = false): List<DetectedThreat> {
         if (text.isBlank()) return emptyList()
@@ -46,8 +65,15 @@ object CipherDetector {
             }
         }
 
+        val safeUrlSpans = findSafeUrlSpans(text)
         val prioritized = candidates
-            .filter { it.value.isNotEmpty() && it.start >= 0 && it.end > it.start }
+            .filter {
+                it.value.isNotEmpty() &&
+                    it.start >= 0 &&
+                    it.end > it.start &&
+                    (ALWAYS_MASK_IN_URL_CATS.contains(it.category) ||
+                        safeUrlSpans.none { u -> it.start < u.last + 1 && it.end > u.first })
+            }
             .sortedWith(
                 compareBy<DetectedThreat>(
                     { -it.confidence },

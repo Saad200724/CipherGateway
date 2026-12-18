@@ -30,8 +30,8 @@ _SAFE_FILE_EXTS = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".pdf", ".docx", ".
 
 def _is_safe_url_or_path(token: str) -> bool:
     low = token.lower()
-    # Skip normal web URLs unless they carry embedded credentials or secret query params
-    if low.startswith(("http://", "https://", "www.")) or "://" in low:
+    # Skip normal web URLs (including markdown-wrapped links) unless they carry embedded credentials or secret query params
+    if low.startswith(("http://", "https://", "www.")) or "://" in low or "http://" in low or "https://" in low:
         if "://" in low and "@" in low.split("://", 1)[1].split("/", 1)[0]:
             return False  # embedded user:pass@host
         if any(m in low for m in _SECRET_QUERY_MARKERS):

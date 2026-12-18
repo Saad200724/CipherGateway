@@ -11,6 +11,7 @@ from PIL import Image
 
 from core.luhn import verify_luhn, validate_bd_nid, validate_bd_phone
 from core.detector import detect_all_threats
+from core.nid_vision_model import find_primary_id_card_poly, predict_id_card_probability
 
 EXPLICIT_KEYWORDS = {
     "nude", "naked", "nsfw", "xxx", "porn", "explicit",
@@ -184,6 +185,19 @@ def run_onnx_ocr(image_bytes: bytes) -> List[Dict[str, Any]]:
                     words_data.extend(_split_line_poly_into_tokens(item[0], str(item[1]).strip(), 0.0, None))
 
         joined_0 = " ".join(w["text"].lower() for w in words_data)
+        if len(words_data) < 3:
+            # CLAHE glare & low-light luminance normalization pass for handheld photos
+            lab = cv2.cvtColor(img, cv2.COLOR_BGR2LAB)
+            l_ch, a_ch, b_ch = cv2.split(lab)
+            l_enh = cv2.createCLAHE(clipLimit=2.2, tileGridSize=(8, 8)).apply(l_ch)
+            img_clahe = cv2.cvtColor(cv2.merge((l_enh, a_ch, b_ch)), cv2.COLOR_LAB2BGR)
+            res_clahe, _ = engine(img_clahe)
+            if res_clahe:
+                for item in res_clahe:
+                    if item and len(item) >= 2 and str(item[1]).strip():
+                        words_data.extend(_split_line_poly_into_tokens(item[0], str(item[1]).strip(), 0.0, None))
+            joined_0 = " ".join(w["text"].lower() for w in words_data)
+
         needs_deskew = (
             len(words_data) < 3
             or _has_tilted_boxes(res_0 or [])
@@ -941,6 +955,20 @@ async def process_image_in_memory(image_bytes: bytes, filename: str = "") -> Tup
                         break
                 if not matched:
                     i += 1
+
+    # Fallback Trained Visual ML Classifier for tilted/non-Latin handheld ID cards
+    if not any(t.get("category") in ("CREDIT_CARD", "BD_NID", "OPTICAL_QR_CODE") for t in detected_redactions):
+        ml_prob = predict_id_card_probability(img)
+        if ml_prob >= 0.88:
+            card_poly = find_primary_id_card_poly(img)
+            _draw_poly_redaction(
+                img,
+                card_poly,
+                "ML_ID_CARD_DETECTED",
+                f"Trained Visual ML Classifier detected National ID Card (p={ml_prob:.2f})",
+                detected_redactions,
+                pad=4.0,
+            )
 
     success, encoded = cv2.imencode(".png", img)
     if not success:

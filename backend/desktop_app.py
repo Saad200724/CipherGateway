@@ -862,12 +862,12 @@ class CipherDesktopApp(ctk.CTk):
         card.pack(fill="both", expand=True)
 
         ctk.CTkLabel(
-            card, text="88-CASE DESKTOP BENCHMARK (82 TEXT + 6 VISION/PDF)", text_color=EMERALD_BRIGHT, font=("Consolas", 12, "bold"), anchor="w"
+            card, text="90-CASE DESKTOP BENCHMARK (84 TEXT + 6 VISION/PDF)", text_color=EMERALD_BRIGHT, font=("Consolas", 12, "bold"), anchor="w"
         ).pack(fill="x", padx=18, pady=(16, 10))
 
         ctk.CTkButton(
             card,
-            text="Run Full Benchmark (82 Text + Vision QR/EXIF + PDF) on This PC",
+            text="Run Full Benchmark (84 Text + Vision QR/EXIF + PDF) on This PC",
             height=42,
             corner_radius=12,
             fg_color=EMERALD,
@@ -1372,7 +1372,7 @@ class CipherDesktopApp(ctk.CTk):
 
     def _run_full_benchmark(self):
         self.txt_bench_out.delete("1.0", "end")
-        self.txt_bench_out.insert("1.0", "Running 88-case Benchmark (82 Text + 6 ONNX Vision/PDF)...\n")
+        self.txt_bench_out.insert("1.0", "Running 90-case Benchmark (84 Text + 6 ONNX Vision/PDF)...\n")
 
         def worker():
             from benchmark import run_benchmark

@@ -144,6 +144,16 @@ class CipherAccessibilityService : AccessibilityService() {
 
     private fun inspectFocusedInput(pkg: String): Int {
         val node = findFocusedEditableNode() ?: return 0
+        val resId = node.viewIdResourceName?.lowercase() ?: ""
+        if (
+            resId.contains("url_bar") ||
+            resId.contains("location_bar") ||
+            resId.contains("omnibox") ||
+            resId.contains("address_bar") ||
+            resId.contains("edit_url_view")
+        ) {
+            return 0
+        }
         val rawText = node.text?.toString() ?: return 0
         if (rawText.isBlank()) return 0
         val appLabel = TargetAiApps.displayNameFor(pkg)

@@ -325,12 +325,24 @@ class TestCipherGatewayE2E(unittest.TestCase):
         # 1. Normal web URLs, file paths, and generic support emails must pass through untouched
         for safe_prompt in (
             "Check commit https://github.com/Saad200724/CipherGateway/commit/4586010ab12cd today",
+            "Read https://www.facebook.com/story.php?story_fbid=1234567890123&id=9876543210 and https://x.com/dev/status/1847291048291048291",
+            "Open [CipherGateway](https://cipher-gateway.nelbox.app/#tour) and [Drive](https://drive.google.com/file/d/1aBcDeFgHiJkLmNoPqRsTuVwXyZ123456/view?usp=sharing).",
             r"Open screenshot C:\Users\User\Desktop\CipherGateway\demo_kit\sample_clean_slide.png please",
             "Reach out to support@openai.com or noreply@github.com for docs.",
         ):
             r = self.client.post("/api/process", json={"prompt": safe_prompt})
             self.assertEqual(r.status_code, 200)
             self.assertEqual(r.json()["masking_count"], 0, f"False positive masking on: {safe_prompt}")
+
+        # 1b. Trained NID Vision ML classifier distinguishes clean slide vs real NID card
+        import cv2
+        import numpy as np
+        from core.nid_vision_model import predict_id_card_probability, _resolve_weights_path
+        from benchmark import _generate_clean_slide_bytes
+
+        self.assertIsNotNone(_resolve_weights_path(), "nid_vision_weights.json missing")
+        slide_img = cv2.imdecode(np.frombuffer(_generate_clean_slide_bytes(), np.uint8), cv2.IMREAD_COLOR)
+        self.assertLess(predict_id_card_probability(slide_img), 0.5)
 
         # 2. Corporate emails, DB credentials, and URLs with ?token= MUST still be masked
         for secret_prompt in (

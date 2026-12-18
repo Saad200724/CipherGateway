@@ -2072,7 +2072,7 @@ Prompt: "Verify গ্রাহক Rahim Uddin, Smart NID ১৯৯৪১২৩�
             <span id="benchBigVal" class="big-stat">100.0%</span>
             <span id="benchUnit" class="big-unit">/ F1 Score</span>
           </div>
-          <div id="benchSub" class="muted-note" style="margin-top:10px;">TP=59, FN=0, FP=0 across 82 adversarial &amp; clean prompts &middot; 0.0% Clean FPR (18/18) &middot; 0.17 ms P50 latency</div>
+          <div id="benchSub" class="muted-note" style="margin-top:10px;">TP=59, FN=0, FP=0 across 84 adversarial &amp; clean prompts &middot; 0.0% Clean FPR (20/20) &middot; 0.17 ms P50 latency</div>
           <div class="bench-pill" id="benchPill">
             54 / 54 Vault Round-Trip Accuracy Verified
           </div>
@@ -2199,7 +2199,7 @@ Prompt: "Verify গ্রাহক Rahim Uddin, Smart NID ১৯৯৪১২৩�
     }
 
     const BENCH_VIEWS = [
-      { big: "100.0%", unit: "/ F1 Score", sub: "TP=59, FN=0, FP=0 across 82 adversarial & clean prompts · 0.0% Clean FPR (18/18) · 0.17 ms P50 latency", pill: "54 / 54 Vault Round-Trip Accuracy Verified" },
+      { big: "100.0%", unit: "/ F1 Score", sub: "TP=59, FN=0, FP=0 across 84 adversarial & clean prompts · 0.0% Clean FPR (20/20) · 0.17 ms P50 latency", pill: "54 / 54 Vault Round-Trip Accuracy Verified" },
       { big: "6 / 6", unit: "/ Vision Pass", sub: "Credit Card PAN · .env Secret Screenshot · Clean Slide (0 FP) · Policy Quarantine · Smart NID QR + GPS Strip · Multi-Page PDF", pill: "100% On-Device OCR + jsQR + EXIF Stripping" },
       { big: "$0", unit: "/ 0 Bytes Disk", sub: "100% Open, Offline-First Zero-Trust Firewall across Web, Windows (.exe), Android (.apk), and Chrome Extension 2.0", pill: "Zero Cloud Telemetry · Zero Disk Storage" }
     ];
@@ -2503,6 +2503,18 @@ Prompt: "Verify গ্রাহক Rahim Uddin, Smart NID ১৯৯৪১২৩�
       return false;
     }
 
+    function findSafeUrlSpans(text) {
+      const spans = [];
+      const re = /(?:https?:\/\/|www\.)[^\s<>"')\]}]+/gi;
+      for (const m of String(text || "").matchAll(re)) {
+        const low = m[0].toLowerCase();
+        if (/:\/\/[^/\s@]+:[^/\s@]+@/.test(low)) continue;
+        if (["token=","key=","secret=","password=","apikey=","api_key=","access_token=","auth="].some(mk => low.includes(mk))) continue;
+        spans.push([m.index, m.index + m[0].length]);
+      }
+      return spans;
+    }
+
     function detectThreatsAll(text) {
       const rules = [
         { cat: "CREDENTIAL_OPENAI", re: /\b(sk-(?:proj-|ant-|admin-|test-)?[a-zA-Z0-9_-]{16,})\b/g, g: 1, conf: 0.99 },
@@ -2568,9 +2580,13 @@ Prompt: "Verify গ্রাহক Rahim Uddin, Smart NID ১৯৯৪১২৩�
         }
       }
 
-      candidates.sort((a, b) => b.conf - a.conf || (b.end - b.start) - (a.end - a.start) || a.start - b.start);
+      const alwaysMaskUrlCats = new Set(["CREDENTIAL_OPENAI", "CREDENTIAL_AWS", "CREDENTIAL_GITHUB", "CREDENTIAL_GOOGLE", "CREDENTIAL_DB_URI", "CREDENTIAL_JWT"]);
+      const safeUrlSpans = findSafeUrlSpans(text);
+      const filtered = candidates.filter(c => alwaysMaskUrlCats.has(c.cat) || !safeUrlSpans.some(([us, ue]) => c.start < ue && c.end > us));
+
+      filtered.sort((a, b) => b.conf - a.conf || (b.end - b.start) - (a.end - a.start) || a.start - b.start);
       const selected = [], occupied = [];
-      for (const c of candidates) {
+      for (const c of filtered) {
         if (occupied.some(([os, oe]) => c.start < oe && c.end > os)) continue;
         occupied.push([c.start, c.end]);
         selected.push(c);

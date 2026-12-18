@@ -135,6 +135,8 @@ TEXT_CASES: List[Dict[str, Any]] = [
     {"name": "Clean Windows and Unix paths", "text": r"Load config template from C:\Users\User\Desktop\CipherGateway\README.md and /usr/local/share/doc.txt.", "expect_categories": [], "expect_blocked": False},
     {"name": "Clean generic public emails", "text": "Contact support@openai.com or noreply@github.com for public API status.", "expect_categories": [], "expect_blocked": False},
     {"name": "Clean docs URL with query", "text": "See https://nextjs.org/docs/app/building-your-application/routing?page=2&sort=asc for details.", "expect_categories": [], "expect_blocked": False},
+    {"name": "Clean social/video URLs with long IDs", "text": "Share https://www.facebook.com/story.php?story_fbid=1234567890123&id=9876543210 and https://x.com/user/status/1847291048291048291 today.", "expect_categories": [], "expect_blocked": False},
+    {"name": "Clean markdown Drive/Vercel links", "text": "Open [CipherGateway](https://cipher-gateway.nelbox.app/#tour) and [Spec](https://drive.google.com/file/d/1aBcDeFgHiJkLmNoPqRsTuVwXyZ123456/view?usp=sharing).", "expect_categories": [], "expect_blocked": False},
 ]
 
 
