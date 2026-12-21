@@ -213,3 +213,11 @@ Achieving **100.0% Precision, 100.0% Recall, 0.0% Clean Baseline FPR, 100.0% Inj
 
 ### What's next
 Expanding the shared TypeScript/Python DLP core to an **Atlassian Forge & `rovo:mcp` enterprise gateway** so AI coding assistants (Cursor, Claude Desktop, Rovo) receive tokenized views of Jira/JSM/Confluence data while permitted humans retain original records.
+
+---
+
+## License & Commercial Dual-Licensing
+
+- **Open-Source Community Edition (GNU AGPL-3.0):** The public CipherGateway codebase is licensed under the **GNU Affero General Public License v3.0** (see [LICENSE](LICENSE)). You are free to inspect, audit, modify, and self-host it; however, any modified version or derivative deployed as a network/SaaS service **must** disclose its complete corresponding source code under AGPL-3.0.
+- **Commercial / Enterprise License:** Organizations (banks, fintechs, and SaaS vendors) seeking to embed CipherGateway into closed-source commercial products or proprietary AI gateways without AGPL-3.0 copyleft obligations may request a commercial dual-license by contacting `saadbintofayeltahsin@gmail.com`.
+
