@@ -1,0 +1,186 @@
+\documentclass[10pt,twocolumn]{article}
+\usepackage[margin=0.72in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{microtype}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{cite}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!50!black,
+  citecolor=blue!50!black,
+  urlcolor=blue!50!black
+}
+
+\lstset{
+  basicstyle=\ttfamily\scriptsize,
+  breaklines=true,
+  frame=single,
+  rulecolor=\color{gray!40},
+  backgroundcolor=\color{gray!6}
+}
+
+\title{\textbf{CipherGateway: A Zero-Trust, TOCTOU-Free On-Device Privacy Firewall for Cloud AI with Lightweight Visual ID Redaction}}
+
+\author{
+  Saad Bin Tofayel Tahsin \quad Tanvir Alam Rifat \quad Mahbub Jubayer \\
+  \small Independent Security Research Team, Bangladesh \\
+  \small Correspondence: \texttt{saadbintofayeltahsin@gmail.com} \\
+  \small Project Repository: \url{https://github.com/Saad200724/CipherGateway}
+}
+
+\date{December 21, 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+The rapid adoption of cloud-hosted large language models (LLMs) has introduced a widespread \emph{Shadow AI} data exfiltration vector: developers, students, and financial sector employees routinely paste credentials, payment card numbers, national identity numbers, and document photographs directly into third-party AI interfaces. Existing enterprise Data Loss Prevention (DLP) platforms are predominantly closed-source, costly, cloud-reliant, and poorly adapted to regional South Asian identity formats such as Bangladeshi Smart NIDs and Bangla Unicode digits. We present \textbf{CipherGateway}, an open-source, zero-trust, on-device privacy firewall that intercepts, masks, or redacts sensitive text, images, and PDFs strictly in volatile RAM before outbound transmission. CipherGateway enforces two core security invariants: (i) \emph{TOCTOU-free synchronous interception} at the browser network layer (\texttt{MAIN}-world \texttt{fetch}/\texttt{XMLHttpRequest}, Shadow DOM file inputs, and binary uploads) and buffered desktop proxying, and (ii) a \emph{strict fail-closed policy} that aborts outbound requests (\texttt{HTTP 403}) upon scanner error or timeout. For multimodal protection without heavy GPU dependencies, we integrate EXIF auto-rotation and GPS stripping, QR finder-pattern black-boxing, LAB-space CLAHE glare normalization, and a \textbf{28~KB} pure-NumPy 48-feature visual MLP classifier trained on 2,007 real-world handheld ID card images. Across a 90-case automated benchmark, CipherGateway achieves \textbf{100.0\%} text Precision/Recall/F1, \textbf{0.0\%} clean baseline false positive rate (20/20 clean prompts including safe URLs), \textbf{0.172~ms} median text latency, \textbf{6/6} Vision/PDF pass, and \textbf{99.44\%} held-out test accuracy (\textbf{100.0\%} recall, \textbf{47.84~ms} CPU inference) for visual ID detection.
+\end{abstract}
+
+\section{Introduction}
+Generative AI services such as ChatGPT, Google Gemini, Claude, and DeepSeek have become integral to software engineering, education, and financial workflows. However, pasting raw prompts, source code, and document photographs into external AI endpoints creates irreversible data exposure risks. High-profile incidents illustrate both sides of this failure mode: Samsung employees leaked proprietary semiconductor source code and meeting transcripts into ChatGPT within 20 days of lifting an internal ban~\cite{samsung2023}, while Wiz Research discovered an unauthenticated DeepSeek ClickHouse database exposing over one million log lines containing user chat histories and API secrets~\cite{wiz2025}. Enterprise telemetry further indicates that Shadow AI contributes to roughly 1 in 5 data breaches, adding an average of \$670,000 in breach costs~\cite{ibm2025}, with 77\%--82\% of employee AI interactions occurring through personal, unmanaged accounts outside enterprise SSO governance~\cite{cyberhaven2025}.
+
+Outright organizational bans fail because users migrate to personal accounts and mobile apps. Conversely, existing commercial DLP tools rely on expensive enterprise contracts, closed-source inspection agents, and third-party cloud routing---creating a trust contradiction where sensitive data must leave the endpoint to be protected. Moreover, international DLP rules frequently overlook regional identity documents such as Bangladeshi 10-, 13-, and 17-digit Smart NIDs, e-TIN identifiers, mobile banking PINs, and Bangla Unicode numerals (\texttt{০--৯}).
+
+\textbf{Contributions.} We design, implement, and empirically evaluate \textbf{CipherGateway} across four surfaces (Windows Desktop with a 1-click installer, Chrome Extension Manifest V3, native Android \texttt{v1.1.1}, and a browser-based interactive Web Tour), plus a drop-in B2B middleware SDK:
+\begin{enumerate}[leftmargin=*,nosep]
+  \item \textbf{Multi-layer low-latency text DLP} combining deterministic regexes, mathematical checksums (Luhn Mod-10, IBAN mod-97), Bangla Unicode Smart NID validation, dynamic Shannon entropy scanning, and context-aware \emph{Safe URL Span} / protocol wire-token filtering to preserve 0.0\% false positives on benign web links and RPC envelopes.
+  \item \textbf{TOCTOU-free, fail-closed interception} eliminating DOM-to-network race conditions via \texttt{MAIN}-world \texttt{document\_start} hooks compliant with strict W3C Trusted Types CSP~\cite{w3c_trusted_types}, Shadow DOM file-input wrapping, resumable-upload \texttt{Blob}-slice tracking, and buffered local proxying.
+  \item \textbf{Offline multimodal privacy pipeline} uniting EXIF auto-rotation/GPS stripping, QR black-boxing, LAB-space CLAHE glare normalization, multi-page PDF redaction, and a 28~KB pure-NumPy visual ID-card classifier achieving 99.44\% test accuracy on CPU.
+  \item \textbf{Open-core B2B extensibility} providing a token-authenticated gateway (\texttt{cg\_live\_...}) and 1-line \texttt{CipherGatewayMiddleware} for fintech and SaaS backends.
+\end{enumerate}
+
+\section{Threat Model and Security Invariants}
+We consider an honest-but-curious cloud AI provider, third-party logging infrastructure susceptible to misconfiguration, and an adversarial input channel attempting indirect prompt injection (e.g., Base64-encoded or zero-width Unicode obfuscated directives). The user's local OS kernel and installed CipherGateway binary/extension are assumed trusted.
+
+CipherGateway enforces four formal invariants:
+\begin{itemize}[leftmargin=*,nosep]
+  \item \textbf{Invariant 1 (No Pre-Sanitization Egress):} For any intercepted outbound request $r$, the transport function $\mathcal{T}(r)$ is never invoked until the sanitization pipeline $\mathcal{S}(r)$ has synchronously resolved to a valid sanitized payload $r'$.
+  \item \textbf{Invariant 2 (Strict Fail-Closed):} If $\mathcal{S}(r)$ throws an exception, returns \texttt{null}/\texttt{undefined}, fails validation, or exceeds the timeout guard $\tau$, outbound transport is aborted immediately (\texttt{HTTP 403 Blocked by CipherGateway}). Raw unmasked bytes are never forwarded as a fallback.
+  \item \textbf{Invariant 3 (Volatile RAM-Only Vault):} Reversible token mappings ($\{\text{token} \mapsto \text{secret}\}$) exist exclusively in process-volatile memory and are never persisted to disk, SQLite, or \texttt{localStorage}/\texttt{SharedPreferences}. A one-click Panic Wipe flushes all active mappings.
+  \item \textbf{Invariant 4 (Tamper-Evident Audit Chain):} Every security event $e_k$ stores a chained digest $h_k = \mathrm{SHA\text{-}256}(h_{k-1} \parallel \text{metadata}_k)$, enabling 1-byte modification detection without logging raw secrets.
+\end{itemize}
+
+\section{System Architecture}
+
+\subsection{Multi-Layer Text DLP and Shannon Entropy}
+The unified detection core is mirrored in Python (\texttt{backend/core/detector.py}, \texttt{entropy.py}), JavaScript (\texttt{extension/background.js}, \texttt{docs/index.html}), and Kotlin (\texttt{CipherDetector.kt}).
+
+\paragraph{Deterministic Validators.} Structured patterns are verified mathematically before masking to minimize false positives: credit/debit PANs use the Luhn Mod-10 checksum~\cite{luhn1960}; international bank accounts use ISO/IEC 7064 MOD 97-10~\cite{iso7064}; Bangladeshi Smart NIDs normalize Bangla Unicode numerals (\texttt{০--৯} $\to$ \texttt{0--9}) prior to 10/13/17-digit validation; and cloud credentials match known provider prefixes (OpenAI \texttt{sk-}, AWS \texttt{AKIA}, GitHub, Hugging Face, Google \texttt{AIza}, JWTs, and database URIs).
+
+\paragraph{Dynamic Shannon Entropy.} Format-agnostic secrets (custom passwords, internal signing keys) are detected via Shannon entropy~\cite{shannon1948}:
+\begin{equation}
+  H(X) = -\sum_{i=1}^{k} P(x_i)\log_2 P(x_i),
+\end{equation}
+evaluated per delimited token of length $L \ge 12$ with unique-character ratio $u = |\mathrm{set}(X)|/L > 0.40$ to reject repetitive noise. In the backend engine, a dynamic threshold $\theta = 3.65$~bits/char applies to mixed alphanumeric strings with $L \ge 14$, and $\theta = 3.85$~bits/char otherwise (with $\theta = 4.30$ in the browser-native edge fallback for high-precision standalone execution).
+
+\paragraph{Safe URL Span and Wire-Token Guards.} Aggressive entropy and digit rules frequently break legitimate links (e.g., Facebook/X numeric IDs, Google Drive paths) and AI RPC wire protocols. CipherGateway detects safe \texttt{http://} and \texttt{https://} spans (including Markdown-wrapped links) and suppresses non-credential matches overlapping those spans unless embedded credentials (\texttt{user:pass@}) or sensitive query markers (\texttt{token=}, \texttt{api\_key=}, \texttt{secret=}, \texttt{password=}) are present. For structured web RPC payloads, form auth keys (\texttt{at}, \texttt{bl}, \texttt{f.sid}, \texttt{rpcids}), opaque platform handles (\texttt{/contrib\_service/}, \texttt{boq\_}, UUIDs), and single-token Unix timestamps (10/13 digits) are exempt from generic entropy and standalone NID regexes while preserving exact byte-for-byte \texttt{rawBody} passthrough whenever \texttt{masking\_count == 0}.
+
+\paragraph{Injection Shield and Dual Masking.} Prompts undergo zero-width character stripping and Base64 decoding checks before policy evaluation; adversarial jailbreaks trigger an \texttt{HTTP 403} quarantine. Validated secrets support both deterministic placeholder tokens (\texttt{\{\{CIPHER\_*\}\}}) and format-preserving synthetic \emph{Ghost Twins}.
+
+\subsection{TOCTOU-Free Browser and Proxy Interception}
+DOM-only listeners (\texttt{keydown}/\texttt{submit}) suffer from Time-of-Check to Time-of-Use (TOCTOU) races when modern SPA frameworks dispatch requests before asynchronous DOM mutations settle.
+
+\paragraph{Chrome Extension (Manifest V3).} At \texttt{document\_start}, \texttt{network\_hook.js} executes in the \texttt{MAIN} world before page scripts can cache native references. It wraps \texttt{window.fetch}, \texttt{XMLHttpRequest.prototype.send}, \texttt{HTMLInputElement.prototype.click} (attaching detached dynamic file inputs), \texttt{EventTarget.prototype.addEventListener("change")} (intercepting Shadow DOM inputs), and \texttt{window.showOpenFilePicker}. Binary \texttt{Blob}, \texttt{File}, \texttt{FormData}, and magic-byte-verified PNG/JPEG/WEBP \texttt{ArrayBuffer} bodies are bridged via \texttt{CG\_FILE\_SANITIZE\_REQ} to the privileged service worker and local vision daemon. To comply with strict W3C Trusted Types CSP~\cite{w3c_trusted_types} (e.g., on \texttt{gemini.google.com}), all \texttt{.innerHTML} assignments in \texttt{content.js} were eliminated in favor of pure DOM APIs (\texttt{createElement}, \texttt{textContent}, \texttt{replaceChildren}). To prevent Google resumable upload size mismatches (\texttt{X-Goog-Upload-Header-Content-Length}), sanitized byte sizes are tracked so unnamed \texttt{file.slice()} \texttt{Blob} uploads pass through without double-redaction.
+
+\paragraph{Desktop Buffered Proxy.} The local proxy buffers full incoming request bodies (\texttt{data} $\to$ \texttt{end}), runs deterministic prefix and entropy masking synchronously, recalculates \texttt{Content-Length}, and only then opens the upstream socket.
+
+\subsection{Offline Multimodal Vision, PDF, and Visual ML}
+Images and PDFs are processed 100\% locally using RapidOCR ONNX (Desktop), Tesseract.js WASM (Web), and bundled ML Kit (Android). The pipeline executes:
+\begin{enumerate}[leftmargin=*,nosep]
+  \item \textbf{EXIF Auto-Rotation and Metadata Stripping:} Decodes camera images upright using EXIF orientation tags prior to OCR, while stripping GPS coordinates and device identifiers.
+  \item \textbf{QR Black-Boxing:} Detects \texttt{1:1:3:1:1} QR finder patterns and masks payment or Smart-ID QR payloads.
+  \item \textbf{LAB-Space CLAHE Glare Boost:} When initial OCR extracts fewer than three words due to specular glare or low contrast, the luminance channel undergoes Contrast Limited Adaptive Histogram Equalization~\cite{zuiderveld1994} (\texttt{clipLimit=2.2}, \texttt{tileGridSize=(8,8)}) before a second OCR pass.
+  \item \textbf{OCR-Confusable Normalization:} On Android embossed cards, digit-majority tokens normalize common misreads (\texttt{O/Q/D}$\to$\texttt{0}, \texttt{I/l/|/!}$\to$\texttt{1}, \texttt{Z}$\to$\texttt{2}, \texttt{S}$\to$\texttt{5}, \texttt{G}$\to$\texttt{6}, \texttt{B}$\to$\texttt{8}) only when at least 50\% of non-separator characters are genuine digits.
+  \item \textbf{Lightweight Visual ID-Card Classifier:} To catch tilted or non-Latin-script handheld ID cards where OCR alone struggles, we train a pure-NumPy 2-layer MLP ($48 \rightarrow 24 \rightarrow 1$) over 48 hand-engineered OpenCV visual features (color distributions, edge densities, aspect/contour geometry, grid texture, and gradient statistics). Deployed as a 28,045-byte JSON weight file, it flags primary ID regions for redaction when $p(\text{ID}) \ge 0.88$.
+\end{enumerate}
+
+\subsection{Cross-Platform Surface and B2B Middleware}
+Beyond the desktop installer (\texttt{CipherGateway-Setup-Windows.exe}) and Chrome extension, the native Kotlin Android app (\texttt{v1.1.1}, \texttt{versionCode=3}) provides: (i) an Accessibility Sentinel that explicitly skips browser address bars (\texttt{url\_bar}, \texttt{location\_bar}, \texttt{omnibox}, \texttt{address\_bar}, \texttt{edit\_url\_view}), (ii) an \texttt{AutoImageSentinel} monitoring \texttt{DCIM/Camera}, \texttt{Pictures}, \texttt{Screenshots}, and \texttt{Downloads} with \texttt{IS\_PENDING} guards and Scoped Storage \texttt{ContentResolver} safe-copy fallbacks, (iii) persistent Show/Hide Floating HUD with full Master Shield ON/OFF enforcement, and (iv) \texttt{application/pdf} Share-Sheet redaction with binary file rejection guards.
+
+For enterprise backends, CipherGateway ships tenant-scoped \texttt{cg\_live\_...} tokens (\texttt{/api/b2b/tokens}, \texttt{/api/b2b/shield}, \texttt{/api/b2b/demask}) and a 1-line \texttt{CipherGatewayMiddleware} for FastAPI applications.
+
+\section{Experimental Evaluation}
+
+\subsection{Text, URL, and Vision/PDF Benchmark (90 Cases)}
+Table~\ref{tab:bench} summarizes the automated suite in \texttt{backend/benchmark.py} covering 84 adversarial and clean text prompts (English, Bangla Unicode, KYC, credentials, obfuscated jailbreaks, Facebook/X/Drive URLs) plus 6 Vision/PDF fixtures.
+
+\begin{table}[t]
+\centering
+\caption{90-Case Automated CipherGateway Benchmark Results.}
+\label{tab:bench}
+\small
+\begin{tabular}{@{}lc@{}}
+\toprule
+\textbf{Metric} & \textbf{Observed Value} \\
+\midrule
+Text Cases Evaluated & 84 (TP=59, FP=0, FN=0) \\
+Text Precision / Recall / F1 & 100.0\% / 100.0\% / 100.0\% \\
+Clean Baseline FPR (incl.\ Safe URLs) & 0.0\% (20/20 clean) \\
+Injection Shield Recall & 100.0\% (FP=0) \\
+RAM Vault Round-Trip Accuracy & 54/54 (100.0\%) \\
+Text Latency (P50 / P95) & 0.172~ms / 0.318~ms \\
+Vision \& PDF Pipeline Suite & 6/6 PASS (0 FP on clean slide) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Kaggle National ID Visual ML Evaluation}
+We evaluated our lightweight MLP classifier on the 2,007-image Kaggle National ID Card dataset~\cite{kaggle_nid} using a balanced 1,200-image cohort (600 handheld ID photos and 600 diverse clean negatives including presentation slides, code editors, tables, and gradients), partitioned into 840 train / 180 validation / 180 held-out test samples (training time: 180.94~s on CPU).
+
+\begin{table}[t]
+\centering
+\caption{Held-Out Test Performance of the 48-Feature Pure-NumPy Visual ID Classifier (\texttt{eval\_nid\_dataset\_report.json}).}
+\label{tab:ml}
+\small
+\begin{tabular}{@{}lc@{}}
+\toprule
+\textbf{Metric} & \textbf{Value} \\
+\midrule
+Test Accuracy & 99.44\% \\
+Precision / Recall / F1-Score & 98.9\% / 100.0\% / 99.45\% \\
+Confusion Matrix & TP=90, FP=1, TN=89, FN=0 \\
+Average CPU Inference Time & 47.84~ms \\
+Serialized Weights Size & 28,045 bytes ($\sim$28~KB) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Sanity probability checks confirmed sharp separation between non-ID documents and real handheld ID cards ($p = 5.42 \times 10^{-7}$ and $6.23 \times 10^{-5}$ on clean slides vs.\ $p = 0.99992$ on a real handheld NID image).
+
+\subsection{Security Harness and E2E Verification}
+We verified TOCTOU resistance and fail-closed semantics using an automated Node VM harness (\texttt{tests/test\_extension\_toctou.js}) injecting a 150~ms sanitization delay with a high-entropy test token; zero raw secret bytes reached the mocked outbound transport under both delayed resolution and simulated IPC failure/timeout (\texttt{EXTENSION\_TOCTOU\_FAIL\_CLOSED\_ALL\_PASS}). Regression tests further verified:
+\begin{itemize}[leftmargin=*,nosep]
+  \item Strict Trusted Types CSP compliance (0 \texttt{.innerHTML} calls; HUD renders cleanly and binary PNG \texttt{fetch} payloads redact in-flight).
+  \item Gemini \texttt{batchexecute} wire precision (\texttt{clean\_masks=0}, byte-for-byte \texttt{rawBody} match with 10/13-digit Unix timestamps and protobufs, while real keys and secrets inside prompts remain masked).
+  \item Resumable upload \texttt{Blob}-slice passthrough (\texttt{bridgeCalls=0} on already-sanitized slices).
+  \item Full backend E2E suite (\texttt{unittest discover -s tests}: 21/21 PASS in 25.811~s) and Android Gradle unit tests (\texttt{testDebugUnitTest assembleDebug}: \texttt{BUILD SUCCESSFUL}).
+\end{itemize}
+
+\section{Limitations and Ethical Considerations}
+In the interest of scientific transparency, we highlight four practical limitations of the current \texttt{v1.1.1} release:
+\begin{enumerate}[leftmargin=*,nosep]
+  \item \textbf{Android OS Sandbox Boundaries:} On unrooted Android devices, third-party apps cannot intercept private photo-picker uploads or TLS-pinned sockets inside apps such as Gemini or ChatGPT. CipherGateway mitigates this strictly via sanctioned OS surfaces (Accessibility text guard, \texttt{AutoImageSentinel} for newly captured photos/screenshots, and Share-Sheet redaction) rather than bypassing OS controls.
+  \item \textbf{System Proxy Coverage:} Native desktop applications that ignore Windows system proxy settings or enforce certificate pinning bypass local HTTP/HTTPS proxying without a kernel-level network driver (e.g., WFP).
+  \item \textbf{Dataset Geographic Scope:} The visual classifier was trained on handheld Iranian National ID cards~\cite{kaggle_nid}; therefore, OCR + checksum rules remain primary and the visual model serves strictly as a high-confidence ($p \ge 0.88$) geometric fallback. Future work will incorporate multi-country synthetic and consented regional ID corpora.
+  \item \textbf{Packaging Signatures:} Public \texttt{v1.1.1} releases distribute unsigned Windows executables and Android debug APKs pending commercial code-signing certificates and store listings.
+\end{enumerate}
+
+\section{Conclusion and Reproducibility}
+CipherGateway demonstrates that practical, low-latency, multimodal privacy protection against Shadow AI data leakage can be achieved entirely on-device without sacrificing usability or relying on closed-source cloud inspection. All source code, model weights, benchmark scripts, and compiled releases are publicly archived at \url{https://github.com/Saad200724/CipherGateway} (\texttt{v1.1.1}). Key experiments reproduce directly via:
+\begin{lstlisting}
+python backend/benchmark.py
+python backend/train_nid_classifier.py
+node tests/test_extension_toctou.js
+python -m unittest discover -s tests
+\end{lstlisting}
+
+\bibliographystyle{plain}
+\bibliography{references}
+
+\end{document}

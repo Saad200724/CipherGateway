@@ -1,0 +1,30 @@
+cff-version: 1.2.0
+message: "If you use CipherGateway or cite this technical report, please cite it using these metadata."
+type: software
+title: "CipherGateway: A Zero-Trust, TOCTOU-Free On-Device Privacy Firewall for Cloud AI with Lightweight Visual ID Redaction"
+version: 1.1.1
+date-released: 2026-12-21
+authors:
+  - family-names: "Tahsin"
+    given-names: "Saad Bin Tofayel"
+    email: "saadbintofayeltahsin@gmail.com"
+  - family-names: "Rifat"
+    given-names: "Tanvir Alam"
+  - family-names: "Jubayer"
+    given-names: "Mahbub"
+repository-code: "https://github.com/Saad200724/CipherGateway"
+url: "https://cipher-gateway.nelbox.app/"
+abstract: >-
+  CipherGateway is an open-source, zero-trust, on-device privacy firewall that
+  intercepts, sanitizes, and redacts sensitive text, images, and PDFs in volatile
+  RAM prior to transmission to cloud-hosted large language models (LLMs).
+keywords:
+  - privacy firewall
+  - data loss prevention
+  - shadow AI
+  - TOCTOU
+  - Shannon entropy
+  - visual ID redaction
+  - zero-trust security
+  - on-device ML
+license: MIT
